@@ -1,0 +1,18 @@
+{
+  "name": "youtube-vocab-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "tsx --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "import-vocab": "tsx scripts/import-vocab.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.30",
+    "esbuild": "^0.25.12",
+    "tsx": "^4.22.4",
+    "typescript": "^5.9.3"
+  }
+}
