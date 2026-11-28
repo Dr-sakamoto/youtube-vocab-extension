@@ -1,0 +1,71 @@
+# PR ではテストと型チェックだけ。main に入ったら、ビルド済みの拡張機能を dist ブランチに置く。
+#
+# dist ブランチの中身は「そのまま Chrome に読み込めるフォルダ」。
+# 利用者は dist ブランチを手元に取り込んで読み込み、更新は Pull して Chrome を再起動するだけ。
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension
+          path: dist/
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-dist
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension
+          path: dist
+      - name: dist ブランチへ置く
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          cd dist
+          git init -q -b dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          # 履歴を残して Pull が早送りで済むよう、既存の dist の上に積む
+          if git fetch -q --depth=1 origin dist; then
+            git reset -q --soft FETCH_HEAD
+          fi
+          git add -A
+          version=$(node -p "require('./manifest.json').version")
+          if git diff --cached --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git commit -q -m "v${version}（main ${SHA:0:7}）"
+          git push -q origin dist

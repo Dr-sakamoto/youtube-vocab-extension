@@ -20,19 +20,41 @@ YouTube の英語字幕に、**まだ覚えていない単語だけ**日本語�
 まだ無いもの：視聴後テストの画面、vocab-app との習得度同期、辞書に無い語の訳（AI訳）。
 → [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) のロードマップ
 
-## 使い方
+## 使い方（入れる・更新する）
+
+main にマージされるたびに、GitHub Actions がビルド済みの拡張機能を **`dist` ブランチ** に置く。
+`dist` ブランチの中身がそのまま Chrome に読み込めるフォルダになっている。
+
+### 最初の1回
+
+1. [GitHub Desktop](https://desktop.github.com/) を入れて、GitHub アカウントでログインする
+2. 「File → Clone repository」で `Dr-sakamoto/youtube-vocab-extension` を手元に取り込む
+3. 上部の「Current branch」で **`dist`** に切り替える
+4. Chrome で `chrome://extensions` を開き、右上の「デベロッパーモード」をオン
+5. 「パッケージ化されていない拡張機能を読み込む」で、2 で取り込んだフォルダを選ぶ
+
+### 更新のたび
+
+1. GitHub Desktop で「Fetch origin」→「Pull origin」
+2. Chrome を再起動する（または `chrome://extensions` でこの拡張機能の ↻ を押す）
+
+`chrome://extensions` に出る版の末尾（`0.1.0.12` の `12`）がビルド番号。増えていれば更新が届いている。
+
+### 使い方
+
+YouTube で英語字幕のある動画を開くだけ（字幕は自動でオンになる）。
+
+字幕の自動オンは1つの動画につき1回だけ。オンにしたあと CC を消せば、その動画では点け直さない。
+すでに別の言語の字幕を選んでいる場合も触らない。
+
+### 開発
 
 ```sh
 npm install
 npm run build      # dist/ に拡張機能を組み立てる
 npm test
+npm run typecheck
 ```
-
-1. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」で `dist/` を選ぶ
-2. YouTube で英語字幕のある動画を開く（字幕は自動でオンになる）
-
-字幕の自動オンは1つの動画につき1回だけ。オンにしたあと CC を消せば、その動画では点け直さない。
-すでに別の言語の字幕を選んでいる場合も触らない。
 
 ## 辞書の更新
 
