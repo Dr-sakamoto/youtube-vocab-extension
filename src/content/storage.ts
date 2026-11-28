@@ -1,5 +1,6 @@
 /**
- * chrome.storage.local への薄い入出力。
+ * 保存データの薄い入出力。保存先は backend（Chrome 拡張機能なら chrome.storage.local、
+ * Tampermonkey 版なら localStorage）。
  *
  * 今は端末内にだけ保存する。習得度（wordStats）は vocab-app の Supabase
  * word_stats と同じキー・同じ形にしてあるので、ログイン連携を入れたら
@@ -7,6 +8,7 @@
  */
 import type { Encounters } from "../lib/encounters";
 import type { WordStats } from "../lib/mastery";
+import { backend } from "./backend/chrome";
 
 export interface WatchSession {
   videoId: string;
@@ -25,24 +27,20 @@ interface StoredState {
 const DEFAULTS: StoredState = { wordStats: {}, encounters: {}, pendingSessions: [] };
 
 export async function loadState(): Promise<StoredState> {
-  const raw = await chrome.storage.local.get(Object.keys(DEFAULTS));
+  const raw = await backend.get(Object.keys(DEFAULTS));
   return { ...DEFAULTS, ...(raw as Partial<StoredState>) };
 }
 
 export async function saveEncounters(encounters: Encounters): Promise<void> {
-  await chrome.storage.local.set({ encounters });
+  await backend.set({ encounters });
 }
 
 export async function pushPendingSession(session: WatchSession): Promise<void> {
   const { pendingSessions } = await loadState();
   const next = [session, ...pendingSessions.filter((s) => s.videoId !== session.videoId)];
-  await chrome.storage.local.set({ pendingSessions: next.slice(0, 10) });
+  await backend.set({ pendingSessions: next.slice(0, 10) });
 }
 
 export function onWordStatsChanged(listener: (stats: WordStats) => void): void {
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.wordStats) {
-      listener((changes.wordStats.newValue as WordStats | undefined) ?? {});
-    }
-  });
+  backend.onChanged("wordStats", (value) => listener((value as WordStats | undefined) ?? {}));
 }

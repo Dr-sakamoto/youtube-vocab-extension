@@ -20,25 +20,25 @@ YouTube の英語字幕に、**まだ覚えていない単語だけ**日本語�
 まだ無いもの：視聴後テストの画面、vocab-app との習得度同期、辞書に無い語の訳（AI訳）。
 → [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) のロードマップ
 
-## 使い方（入れる・更新する）
+## 入れ方（Tampermonkey 版・おすすめ）
 
-main にマージされるたびに、GitHub Actions がビルド済みの拡張機能を **`dist` ブランチ** に置く。
-`dist` ブランチの中身がそのまま Chrome に読み込めるフォルダになっている。
+一度入れれば、更新は自動で届く（Tampermonkey が1日1回確認する）。
 
-### 最初の1回
+1. Chrome ウェブストアから [Tampermonkey](https://chromewebstore.google.com/detail/dhdgffkkebhmkfjojejmpbldmpobfkfo) を追加する
+2. `chrome://extensions` → Tampermonkey の「詳細」→ **「ユーザー スクリプトを許可する」をオン**
+   （古い Chrome でこの項目が無ければ、右上の「デベロッパーモード」をオン）
+3. 次のリンクを開き、Tampermonkey の画面で「インストール」を押す
+   https://raw.githubusercontent.com/Dr-sakamoto/youtube-vocab-extension/dist/youtube-vocab.user.js
 
-1. [GitHub Desktop](https://desktop.github.com/) を入れて、GitHub アカウントでログインする
-2. 「File → Clone repository」で `Dr-sakamoto/youtube-vocab-extension` を手元に取り込む
-3. 上部の「Current branch」で **`dist`** に切り替える
-4. Chrome で `chrome://extensions` を開き、右上の「デベロッパーモード」をオン
-5. 「パッケージ化されていない拡張機能を読み込む」で、2 で取り込んだフォルダを選ぶ
+すぐに更新したいときは、Tampermonkey のメニュー →「ユーザースクリプトの更新を確認」。
 
-### 更新のたび
+> 配布ファイルは main にマージされるたびに GitHub Actions が組み立てて `dist` ブランチに置く。
+> 上のリンクから読めるよう、このリポジトリは公開にしておく必要がある。
 
-1. GitHub Desktop で「Fetch origin」→「Pull origin」
-2. Chrome を再起動する（または `chrome://extensions` でこの拡張機能の ↻ を押す）
+### Chrome 拡張機能として入れる（開発用）
 
-`chrome://extensions` に出る版の末尾（`0.1.0.12` の `12`）がビルド番号。増えていれば更新が届いている。
+`npm run build` した `dist/` を `chrome://extensions` →「パッケージ化されていない拡張機能を読み込む」で選ぶ。
+更新は自動では届かない（ビルドし直して ↻）。
 
 ### 使い方
 
