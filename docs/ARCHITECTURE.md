@@ -13,6 +13,8 @@
    └─ recordEncounter → 出会った語（src/lib/encounters.ts）
 ```
 
+- 英語字幕は `src/page/autoCaptions.ts` が自動でオンにする（プレイヤー要素の関数で英語トラックを選ぶだけ）。
+  文書化されていない関数なので、無ければ何もしない。利用者が CC を押せば従来どおり動く。
 - 自分では YouTube に一切リクエストしない。サーバー側から取りに行く方式（IP遮断・
   トークン要求のいたちごっこ）を避け、YouTube 自身が使う経路に乗る。
 - 仕様変更で壊れうるのは **形式解析（`parseJson3`）とURL判定（`isTimedTextUrl`）だけ**。
