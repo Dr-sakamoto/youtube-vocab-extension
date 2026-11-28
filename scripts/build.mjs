@@ -6,7 +6,7 @@ await rm("dist", { recursive: true, force: true });
 await mkdir("dist", { recursive: true });
 
 await build({
-  entryPoints: { hook: "src/page/hook.ts", content: "src/content/main.ts" },
+  entryPoints: { hook: "src/page/index.ts", content: "src/content/main.ts" },
   outdir: "dist",
   bundle: true,
   format: "iife",
