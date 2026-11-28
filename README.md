@@ -20,19 +20,41 @@ YouTube の英語字幕に、**まだ覚えていない単語だけ**日本語�
 まだ無いもの：視聴後テストの画面、vocab-app との習得度同期、辞書に無い語の訳（AI訳）。
 → [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) のロードマップ
 
-## 使い方
+## 入れ方（Tampermonkey 版・おすすめ）
+
+一度入れれば、更新は自動で届く（Tampermonkey が1日1回確認する）。
+
+1. Chrome ウェブストアから [Tampermonkey](https://chromewebstore.google.com/detail/dhdgffkkebhmkfjojejmpbldmpobfkfo) を追加する
+2. `chrome://extensions` → Tampermonkey の「詳細」→ **「ユーザー スクリプトを許可する」をオン**
+   （古い Chrome でこの項目が無ければ、右上の「デベロッパーモード」をオン）
+3. 次のリンクを開き、Tampermonkey の画面で「インストール」を押す
+   https://raw.githubusercontent.com/Dr-sakamoto/youtube-vocab-extension/dist/youtube-vocab.user.js
+
+すぐに更新したいときは、Tampermonkey のメニュー →「ユーザースクリプトの更新を確認」。
+
+> 配布ファイルは main にマージされるたびに GitHub Actions が組み立てて `dist` ブランチに置く。
+> 上のリンクから読めるよう、このリポジトリは公開にしておく必要がある。
+
+### Chrome 拡張機能として入れる（開発用）
+
+`npm run build` した `dist/` を `chrome://extensions` →「パッケージ化されていない拡張機能を読み込む」で選ぶ。
+更新は自動では届かない（ビルドし直して ↻）。
+
+### 使い方
+
+YouTube で英語字幕のある動画を開くだけ（字幕は自動でオンになる）。
+
+字幕の自動オンは1つの動画につき1回だけ。オンにしたあと CC を消せば、その動画では点け直さない。
+すでに別の言語の字幕を選んでいる場合も触らない。
+
+### 開発
 
 ```sh
 npm install
 npm run build      # dist/ に拡張機能を組み立てる
 npm test
+npm run typecheck
 ```
-
-1. `chrome://extensions` → デベロッパーモード → 「パッケージ化されていない拡張機能を読み込む」で `dist/` を選ぶ
-2. YouTube で英語字幕のある動画を開く（字幕は自動でオンになる）
-
-字幕の自動オンは1つの動画につき1回だけ。オンにしたあと CC を消せば、その動画では点け直さない。
-すでに別の言語の字幕を選んでいる場合も触らない。
 
 ## 辞書の更新
 
