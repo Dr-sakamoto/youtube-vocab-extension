@@ -77,3 +77,14 @@ export function isStudyTarget(
   const rank = entry.rank ?? 0;
   return rank === 0 || rank > easyRankLimit;
 }
+
+/**
+ * 1回答ぶんを習得記録に反映する（vocab-app の applyAnswerToStat と同じ向き）。
+ * 正解なら正解数と連続正解を1つ増やし、不正解なら誤答数を増やして連続正解を 0 に戻す。
+ */
+export function applyAnswer(stat: WordStat | undefined, correct: boolean, now: number): WordStat {
+  const base: WordStat = { correct: stat?.correct ?? 0, wrong: stat?.wrong ?? 0 };
+  return correct
+    ? { ...base, correct: base.correct + 1, correctStreak: (stat?.correctStreak ?? 0) + 1, lastAnswered: now }
+    : { ...base, wrong: base.wrong + 1, correctStreak: 0, lastAnswered: now };
+}

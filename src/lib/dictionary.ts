@@ -24,6 +24,8 @@ export function generalId(headword: string): string {
 export interface Dictionary {
   /** 小文字・空白1個に揃えた見出し → 語 */
   byKey: Map<string, VocabEntry>;
+  /** ID → 語（視聴後テストで出題する語を引く） */
+  byId: Map<string, VocabEntry>;
   /** 見出しの最大語数（句動詞など） */
   maxWords: number;
 }
@@ -46,10 +48,12 @@ function keyOf(target: string): string {
  */
 export function buildDictionary(entries: VocabEntry[], general: GeneralDictionary = {}): Dictionary {
   const byKey = new Map<string, VocabEntry>();
+  const byId = new Map<string, VocabEntry>();
   let maxWords = 1;
   const add = (key: string, entry: VocabEntry) => {
     if (!key || byKey.has(key)) return;
     byKey.set(key, entry);
+    byId.set(entry.id, entry);
     maxWords = Math.max(maxWords, key.split(" ").length);
   };
   for (const entry of entries) add(keyOf(entry.target), entry);
@@ -57,7 +61,7 @@ export function buildDictionary(entries: VocabEntry[], general: GeneralDictionar
     const key = keyOf(headword);
     add(key, { id: generalId(key), target: headword, answers: [gloss], general: true, rank });
   }
-  return { byKey, maxWords: Math.min(maxWords, 4) };
+  return { byKey, byId, maxWords: Math.min(maxWords, 4) };
 }
 
 /**
