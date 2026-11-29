@@ -70,3 +70,9 @@ test("同梱の辞書（vocab-app から取り込んだ語彙）が読み込め�
   const real = buildDictionary(entries);
   assert.equal(annotateLine("This is inevitable.", real).find((s) => s.entry)?.entry.id, "inevitable:adjective");
 });
+
+test("訳の補足の括弧書きは外す（外すと空なら残す）", () => {
+  assert.equal(glossOf({ id: "a", target: "adhere", answers: ["（規則などを）守る"] }), "守る");
+  assert.equal(glossOf({ id: "b", target: "b", answers: ["取る(手に)"] }), "取る");
+  assert.equal(glossOf({ id: "c", target: "c", answers: ["（略）"] }), "（略）");
+});

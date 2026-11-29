@@ -111,7 +111,14 @@ function pushText(segments: Segment[], text: string) {
   else segments.push({ text });
 }
 
-/** 字幕に添える訳。vocab-app の正解の先頭（最も代表的な訳）を使う */
+/**
+ * 字幕に添える訳。vocab-app の正解の先頭（最も代表的な訳）を使う。
+ *
+ * 字幕の上に一瞬で読める長さにするため、補足の括弧書き（「（規則などを）守る」の
+ * 「（規則などを）」）は外す。外すと空になる訳はそのまま使う。
+ */
 export function glossOf(entry: VocabEntry): string {
-  return entry.answers[0] ?? "";
+  const first = entry.answers[0] ?? "";
+  const short = first.replace(/[（(][^）)]*[）)]/g, "").trim();
+  return short || first;
 }
