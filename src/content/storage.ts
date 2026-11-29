@@ -7,6 +7,7 @@
  * そこから読み込むだけで字幕に反映できる（docs/ARCHITECTURE.md）。
  */
 import type { Encounters } from "../lib/encounters";
+import { upsertGlossCache, type CachedGloss, type GlossCache } from "../lib/glossCache";
 import type { WordStats } from "../lib/mastery";
 import { backend } from "./backend/chrome";
 
@@ -52,4 +53,17 @@ export async function removePendingSession(videoId: string): Promise<void> {
 
 export function onWordStatsChanged(listener: (stats: WordStats) => void): void {
   backend.onChanged("wordStats", (value) => listener((value as WordStats | undefined) ?? {}));
+}
+
+/** 保存してある AI の文脈訳（1トラックぶん）。無ければ空 */
+export async function loadGlossCache(key: string): Promise<Record<string, CachedGloss>> {
+  const raw = await backend.get(["glossCache"]);
+  const cache = (raw.glossCache as GlossCache | undefined) ?? {};
+  return cache[key]?.g ?? {};
+}
+
+export async function saveGlossCache(key: string, glosses: Record<string, CachedGloss>): Promise<void> {
+  const raw = await backend.get(["glossCache"]);
+  const cache = (raw.glossCache as GlossCache | undefined) ?? {};
+  await backend.set({ glossCache: upsertGlossCache(cache, key, glosses, Date.now()) });
 }
