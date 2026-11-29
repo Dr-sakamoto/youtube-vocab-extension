@@ -17,9 +17,11 @@ import {
   readTrackInfo,
   type Cue,
 } from "../lib/captions";
+import { postJson } from "../lib/api";
 import {
   annotateLine,
   buildDictionary,
+  glossOf,
   type GeneralDictionary,
   type Segment,
   type VocabEntry,
@@ -27,6 +29,7 @@ import {
 import { recordEncounter, type Encounters } from "../lib/encounters";
 import { applyAnswer, isStudyTarget, shouldGloss, type WordStats } from "../lib/mastery";
 import { planQuiz } from "../lib/quizPlan";
+import { buildGlossBatches } from "../lib/glossBatches";
 import { log } from "../lib/log";
 import { isCaptionsMessage } from "../lib/messages";
 import { ensureOverlay, removeOverlay, renderLine } from "./overlay";
@@ -60,7 +63,16 @@ interface Track {
   words: Record<string, number>;
   /** 語ごとに、最初に出会った字幕の1行（視聴後テストで添える。保存はしない） */
   contexts: Record<string, string>;
+  /** AI の文脈訳：行ごとに「何番目の区間 → 訳」（届くまでは辞書の訳を出す） */
+  aiGlosses: (Map<number, string> | undefined)[];
+  /** 語ごとに、最初に届いた文脈訳（視聴後テストの正解に加える） */
+  contextGlosses: Record<string, string>;
 }
+
+/** 文脈訳の1リクエストの待ち時間の上限 */
+const GLOSS_TIMEOUT_MS = 20_000;
+/** AI 採点の待ち時間の上限（vocab-app 側の AI 判定は6秒で打ち切る） */
+const CHECK_TIMEOUT_MS = 10_000;
 
 let track: Track | null = null;
 let renderedIndex = -2;
@@ -87,6 +99,67 @@ function captionsOn(): boolean {
   const button = player()?.querySelector(".ytp-subtitles-button");
   if (!button) return true;
   return button.getAttribute("aria-pressed") === "true";
+}
+
+/** その語に訳を出すか（学習の対象で、まだ定着していない） */
+function wantsGloss(entry: VocabEntry): boolean {
+  return isStudyTarget(entry) && shouldGloss(stats[entry.id]);
+}
+
+/**
+ * 字幕を読み込んだら、訳を出す語を含む行を vocab-app に送り、文脈に合った訳をもらう。
+ * 今の再生位置に近い行から順に送る。失敗したら打ち切り、辞書の訳のまま表示を続ける。
+ */
+async function requestContextGlosses(t: Track) {
+  const startMs = (video()?.currentTime ?? 0) * 1000;
+  const start = Math.max(0, findCueIndex(t.cues, startMs));
+  const lines = t.cues.map((cue, i) => {
+    t.segments[i] ??= annotateLine(cue.text, dictionary);
+    return { text: cue.text, segments: t.segments[i] as Segment[] };
+  });
+  const batches = buildGlossBatches(lines, start, wantsGloss);
+  let received = 0;
+  for (const batch of batches) {
+    if (track !== t) return; // 別の動画・別の字幕に切り替わった
+    const res = await postJson<{ glosses: string[][] | null }>(
+      "/api/gloss",
+      { lines: batch.map((l) => ({ text: l.text, words: l.words })) },
+      GLOSS_TIMEOUT_MS,
+    );
+    if (!res?.glosses || track !== t) return;
+    batch.forEach((line, i) => {
+      line.segIndexes.forEach((segIndex, j) => {
+        const gloss = res.glosses?.[i]?.[j];
+        if (!gloss) return;
+        (t.aiGlosses[line.cueIndex] ??= new Map()).set(segIndex, gloss);
+        const entry = t.segments[line.cueIndex]?.[segIndex]?.entry;
+        if (entry) t.contextGlosses[entry.id] ??= gloss;
+        received++;
+        if (line.cueIndex === renderedIndex) rerender();
+      });
+    });
+  }
+  if (batches.length > 0) log("文脈に合わせた訳を受け取りました", { words: received, requests: batches.length });
+}
+
+/** 端末内の採点で正解にならなかった回答を、vocab-app の AI 採点に回す */
+async function gradeWithAi(q: QuizQuestion, input: string): Promise<boolean | null> {
+  const entry = dictionary.byId.get(q.wordId);
+  const partOfSpeech = entry && !entry.general ? entry.id.split(":")[1] : undefined;
+  const res = await postJson<{ status?: string }>(
+    "/api/check",
+    {
+      input,
+      target: q.prompt,
+      answers: q.answers,
+      wordId: q.wordId,
+      partOfSpeech,
+      collocation: "",
+    },
+    CHECK_TIMEOUT_MS,
+  );
+  if (!res?.status) return null;
+  return ["exact", "alternative", "ai_approved"].includes(res.status);
 }
 
 function segmentsAt(index: number): Segment[] {
@@ -123,10 +196,13 @@ function tick() {
   if (index !== renderedIndex) {
     renderedIndex = index;
     if (index < 0) {
-      renderLine(root, null, () => false);
+      renderLine(root, null, () => null);
     } else {
       const segs = segmentsAt(index);
-      renderLine(root, segs, (entry) => isStudyTarget(entry) && shouldGloss(stats[entry.id]));
+      const ai = track.aiGlosses[index];
+      renderLine(root, segs, (seg, i) =>
+        seg.entry && wantsGloss(seg.entry) ? (ai?.get(i) ?? glossOf(seg.entry)) : null,
+      );
       noteEncounters(index, segs);
     }
   }
@@ -167,10 +243,11 @@ function startQuiz(t: Track) {
   for (const item of plan) {
     const entry = dictionary.byId.get(item.wordId);
     if (!entry) continue;
+    const contextGloss = t.contextGlosses[entry.id];
     questions.push({
       wordId: entry.id,
       prompt: entry.target,
-      answers: entry.answers,
+      answers: contextGloss ? [...new Set([contextGloss, ...entry.answers])] : entry.answers,
       context: t.videoId === track?.videoId ? t.contexts[entry.id] : undefined,
     });
   }
@@ -188,6 +265,7 @@ function startQuiz(t: Track) {
       void removePendingSession(t.videoId);
       rerender();
     },
+    remoteGrade: gradeWithAi,
   });
   cancelAutoplay();
 }
@@ -253,8 +331,11 @@ function onCaptions(url: string, body: string) {
     shownCues: new Set(),
     words: sameVideo && track ? track.words : {},
     contexts: sameVideo && track ? track.contexts : {},
+    aiGlosses: [],
+    contextGlosses: sameVideo && track ? track.contextGlosses : {},
   };
   rerender();
+  void requestContextGlosses(track);
 }
 
 function bindVideoEvents() {
