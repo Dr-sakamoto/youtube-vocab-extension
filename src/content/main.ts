@@ -28,6 +28,7 @@ import {
 } from "../lib/dictionary";
 import { recordEncounter, type Encounters } from "../lib/encounters";
 import { applyAnswer, isStudyTarget, shouldGloss, type WordStats } from "../lib/mastery";
+import { buildChoices } from "../lib/choices";
 import { planQuiz } from "../lib/quizPlan";
 import { buildGlossBatches } from "../lib/glossBatches";
 import { cueKey, trackCacheKey, type CachedGloss } from "../lib/glossCache";
@@ -79,8 +80,7 @@ interface Track {
 
 /** 文脈訳の1リクエストの待ち時間の上限 */
 const GLOSS_TIMEOUT_MS = 20_000;
-/** AI 採点の待ち時間の上限（vocab-app 側の AI 判定は6秒で打ち切る） */
-const CHECK_TIMEOUT_MS = 10_000;
+
 
 let track: Track | null = null;
 let renderedIndex = -2;
@@ -203,26 +203,6 @@ function nearestCueAfter(cues: Cue[], timeMs: number): number {
   return i < 0 ? cues.length : i;
 }
 
-/** 端末内の採点で正解にならなかった回答を、vocab-app の AI 採点に回す */
-async function gradeWithAi(q: QuizQuestion, input: string): Promise<boolean | null> {
-  const entry = dictionary.byId.get(q.wordId);
-  const partOfSpeech = entry && !entry.general ? entry.id.split(":")[1] : undefined;
-  const res = await postJson<{ status?: string }>(
-    "/api/check",
-    {
-      input,
-      target: q.prompt,
-      answers: q.answers,
-      wordId: q.wordId,
-      partOfSpeech,
-      collocation: "",
-    },
-    CHECK_TIMEOUT_MS,
-  );
-  if (!res?.status) return null;
-  return ["exact", "alternative", "ai_approved"].includes(res.status);
-}
-
 function segmentsAt(index: number): Segment[] {
   if (!track) return [];
   let segs = track.segments[index];
@@ -295,6 +275,13 @@ async function finishTrack(reason: "ended" | "left") {
   await flushEncounters();
 }
 
+let pool: string[] | null = null;
+/** 4択の誤答の候補：vocab-app の語彙の訳（学習者が見たことのある難しさの訳から選ぶ） */
+function distractorPool(): string[] {
+  pool ??= [...new Set((vocab as VocabEntry[]).map((e) => glossOf(e)).filter(Boolean))];
+  return pool;
+}
+
 /** 動画を最後まで見たら、プレイヤーの上に視聴後テストを出す */
 function startQuiz(t: Track) {
   const p = player();
@@ -305,10 +292,13 @@ function startQuiz(t: Track) {
     const entry = dictionary.byId.get(item.wordId);
     if (!entry) continue;
     const contextGloss = t.contextGlosses[entry.id];
+    const correct = contextGloss ?? glossOf(entry);
+    const answers = [...new Set([correct, ...entry.answers])];
     questions.push({
       wordId: entry.id,
       prompt: entry.target,
-      answers: contextGloss ? [...new Set([contextGloss, ...entry.answers])] : entry.answers,
+      choices: buildChoices(correct, answers, distractorPool()),
+      answers,
       context: t.videoId === track?.videoId ? t.contexts[entry.id] : undefined,
     });
   }
@@ -326,7 +316,6 @@ function startQuiz(t: Track) {
       void removePendingSession(t.videoId);
       rerender();
     },
-    remoteGrade: gradeWithAi,
   });
   cancelAutoplay();
 }
