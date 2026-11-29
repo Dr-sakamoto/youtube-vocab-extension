@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Vocab
 // @namespace    https://github.com/Dr-sakamoto/youtube-vocab-extension
-// @version      0.1.0.11
+// @version      0.1.0.13
 // @description  YouTube の英語字幕に、まだ覚えていない単語だけ日本語訳を添えます。見るほど訳が減っていきます。
 // @match        https://www.youtube.com/*
 // @run-at       document-start
@@ -32,8 +32,7 @@
 }
 #${u} .yve-ja {
   font-size: 0.5em; line-height: 1.25; font-weight: 700; letter-spacing: 0;
-  white-space: nowrap; color: #1b1b1b; background: #ffd866;
-  padding: 0.05em 0.4em; border-radius: 0.35em; margin-bottom: 0.12em;
+  white-space: nowrap; color: #ffd866; margin-bottom: 0.08em;
 }
 #${u} .yve-en {
   line-height: 1.4; padding: 0 0.12em; border-radius: 0.2em;
