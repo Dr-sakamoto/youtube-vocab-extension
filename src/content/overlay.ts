@@ -10,7 +10,8 @@ const ROOT_ID = "yve-overlay";
 const STYLE_ID = "yve-style";
 
 const CSS = `
-#movie_player.yve-active .ytp-caption-window-container { display: none !important; }
+#movie_player.yve-active .ytp-caption-window-container,
+#movie_player.yve-active .caption-window { display: none !important; }
 #${ROOT_ID} {
   position: absolute; left: 0; right: 0; bottom: 12%;
   display: flex; justify-content: center; pointer-events: none; z-index: 40;

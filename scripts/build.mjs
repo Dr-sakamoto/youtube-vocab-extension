@@ -58,6 +58,8 @@ const header = [
   "// @match        https://www.youtube.com/*",
   "// @run-at       document-start",
   "// @grant        none",
+  // ページ本体と同じ場所で動かす（字幕の通信とプレイヤーの関数に触れるため）
+  "// @sandbox      raw",
   "// @noframes",
   `// @updateURL    ${distUrl}`,
   `// @downloadURL  ${distUrl}`,

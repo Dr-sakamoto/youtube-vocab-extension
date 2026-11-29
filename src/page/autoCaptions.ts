@@ -9,6 +9,7 @@
  * ないので、どれか1つでも無ければ何もしない（利用者が自分で CC を押せば従来どおり動く）。
  */
 import { pickEnglishTrack, shouldAutoEnable, type CaptionTrack } from "../lib/captionTracks";
+import { log } from "../lib/log";
 
 interface Player extends HTMLElement {
   getPlayerResponse?: () => {
@@ -69,18 +70,28 @@ async function tryEnable(): Promise<void> {
       const el = player();
       return el?.getPlayerResponse?.()?.videoDetails?.videoId === videoId ? el : null;
     }, READY_TIMEOUT_MS, stale);
-    if (!p || stale()) return;
+    if (!p || stale()) {
+      if (!p) log("プレイヤーの準備を確認できませんでした（字幕の自動オンは省略）");
+      return;
+    }
 
     if (!shouldAutoEnable({ videoId, handledVideoIds, captionsAlreadyOn: captionsOn() })) {
       handledVideoIds.add(videoId);
+      log("字幕はすでにオンなので、そのままにします");
       return;
     }
     handledVideoIds.add(videoId);
 
     const tracks =
       p.getPlayerResponse?.()?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-    if (!pickEnglishTrack(tracks)) return; // 英語字幕が無い動画は何もしない
-    if (!p.loadModule || !p.getOption || !p.setOption) return;
+    if (!pickEnglishTrack(tracks)) {
+      log("この動画には英語字幕がありません", { tracks: tracks.map((t) => t.languageCode) });
+      return;
+    }
+    if (!p.loadModule || !p.getOption || !p.setOption) {
+      log("プレイヤーの関数が見つかりません（字幕の自動オンは省略）");
+      return;
+    }
 
     p.loadModule("captions");
     const tracklist = await waitFor(() => {
@@ -90,7 +101,10 @@ async function tryEnable(): Promise<void> {
     if (!tracklist || stale()) return;
 
     const track = pickEnglishTrack(tracklist);
-    if (track) p.setOption("captions", "track", track);
+    if (track) {
+      p.setOption("captions", "track", track);
+      log("英語字幕を自動でオンにしました", { lang: track.languageCode, kind: track.kind });
+    }
   } catch {
     // プレイヤー側の変更で失敗しても視聴は邪魔しない
   }
