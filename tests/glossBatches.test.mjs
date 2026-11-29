@@ -36,3 +36,11 @@ test("開始位置が範囲外でも壊れない", () => {
   assert.deepEqual(buildGlossBatches(lines, 99, all)[0].map((l) => l.cueIndex), [0, 1]);
   assert.deepEqual(buildGlossBatches(lines, -5, all)[0].map((l) => l.cueIndex), [0, 1]);
 });
+
+test("頼み済みの行は除き、シーク後の位置から選び直せる", () => {
+  const lines = Array.from({ length: 6 }, (_, i) => line(`l${i}`, `w${i}`));
+  const requested = new Set([0, 1, 2]);
+  // 4行目へシークした：4,5 → まだ頼んでいない前の行（3）の順
+  assert.deepEqual(buildGlossBatches(lines, 4, all, requested)[0].map((l) => l.cueIndex), [4, 5, 3]);
+  assert.deepEqual(buildGlossBatches(lines, 0, all, new Set([0, 1, 2, 3, 4, 5])), []);
+});
