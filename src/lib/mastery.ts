@@ -66,16 +66,16 @@ export const EASY_RANK_LIMIT = 3000;
 
 /**
  * 学習の対象になる語か（訳を出す候補で、出会った記録を残す語）。
- * - vocab-app の語彙はすべて対象
- * - 一般語は、易しい語（頻度順位が EASY_RANK_LIMIT 以内）を除く。頻度表に無いまれな語（0）は対象
+ * 頻度順位が分かっていて EASY_RANK_LIMIT 以内の易しい語は、vocab-app の語彙でも一般語でも除く。
+ * 順位が分からない語・頻度表に無いまれな語（0）は対象にする。
  */
 export function isStudyTarget(
   entry: { general?: boolean; rank?: number },
   easyRankLimit: number = EASY_RANK_LIMIT,
 ): boolean {
-  if (!entry.general) return true;
-  const rank = entry.rank ?? 0;
-  return rank === 0 || rank > easyRankLimit;
+  const rank = entry.rank;
+  if (rank === undefined || rank === 0) return true;
+  return rank > easyRankLimit;
 }
 
 /**

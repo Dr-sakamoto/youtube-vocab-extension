@@ -30,6 +30,7 @@ test("見出し：異表記を分け、固有名詞・記号入りは除く", ()
   assert.deepEqual(headwords("Wagner"), []);
   assert.deepEqual(headwords("$"), []);
   assert.deepEqual(headwords("take off"), ["take off"]);
+  assert.deepEqual(headwords("don't"), []); // 短縮形は除く
 });
 
 test("一般語は vocab-app の語彙より後ろ（同じ見出しなら vocab-app を使う）", () => {
@@ -49,6 +50,7 @@ test("一般語は vocab-app の語彙より後ろ（同じ見出しなら vocab
 
 test("学習の対象：vocab-app の語彙はすべて、一般語は易しい語を除く", () => {
   assert.equal(isStudyTarget({}), true);
+  assert.equal(isStudyTarget({ rank: 300 }), false); // vocab-app の語でも易しければ除く
   assert.equal(isStudyTarget({ general: true, rank: 3 }), false);
   assert.equal(isStudyTarget({ general: true, rank: EASY_RANK_LIMIT }), false);
   assert.equal(isStudyTarget({ general: true, rank: EASY_RANK_LIMIT + 1 }), true);

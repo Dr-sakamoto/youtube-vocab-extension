@@ -8,6 +8,7 @@
  *
  * 字幕を受け取れない・解析できないときは何もしない（YouTube 標準の字幕のまま）。
  */
+import forms from "../../data/forms.json";
 import general from "../../data/general.json";
 import vocab from "../../data/vocab.json";
 import {
@@ -22,6 +23,7 @@ import {
   annotateLine,
   buildDictionary,
   glossOf,
+  type FormRanks,
   type GeneralDictionary,
   type Segment,
   type VocabEntry,
@@ -53,7 +55,11 @@ const SAVE_INTERVAL_MS = 10_000;
 /** 出題できる語がこれより少なければ視聴後テストは出さない */
 const MIN_QUIZ_QUESTIONS = 3;
 
-const dictionary = buildDictionary(vocab as VocabEntry[], general as unknown as GeneralDictionary);
+const dictionary = buildDictionary(
+  vocab as VocabEntry[],
+  general as unknown as GeneralDictionary,
+  forms as FormRanks,
+);
 
 let stats: WordStats = {};
 let encounters: Encounters = {};

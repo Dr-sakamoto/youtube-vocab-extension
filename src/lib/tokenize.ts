@@ -30,38 +30,65 @@ export function tokenize(line: string): Token[] {
 /**
  * 辞書を引くための見出し語の候補（先頭ほど優先）。
  *
- * 規則変化だけを機械的に戻す簡易版。不規則変化（took, went）は拾わないが、
- * 誤って別の語に化ける（sing → s）よりは引けないほうが害が小さいので、
- * 残る語幹が短すぎる戻し方はしない。
+ * 規則変化だけを機械的に戻す簡易版。不規則変化（took, went）は拾わない。
+ * 候補の順番が大事：辞書に両方ある形は先の候補が使われる。誤った形が先に来ると
+ * doing → doe（雌鹿）、fired → fir（モミ）、putting → putt（パット）のように別の語になる。
+ *   - 子音＋母音＋子音で終わる語幹は、e を足した形を先にする（fired → fire、hoping → hope）
+ *   - 子音が重なった語幹は、1つ減らした形を先にする（putting → put、stopped → stop）。
+ *     ただし ss・ll・ff・zz はそのままを先にする（passed → pass、called → call）
+ *   - 母音で終わる語幹には e を足さない（doing → do）
+ *   - -es は s・x・z・ch・sh・o の後だけ外す（boxes → box、games → game）
  */
 export function lemmaCandidates(word: string): string[] {
   const w = word.toLowerCase().replace(/’/g, "'");
   const out: string[] = [w];
-  const add = (candidate: string) => {
-    if (candidate.length >= 3 && !out.includes(candidate)) out.push(candidate);
+  const add = (candidate: string, minLength = 3) => {
+    if (candidate.length >= minLength && !out.includes(candidate)) out.push(candidate);
   };
 
   if (w.endsWith("'s")) add(w.slice(0, -2));
+  // ties・dies・lies → tie（studies → study と区別するため、語幹が短いときだけ）
+  if (/^.{1,2}ies$/.test(w)) add(w.slice(0, -1));
   if (w.endsWith("ies")) add(w.slice(0, -3) + "y");
-  if (w.endsWith("es")) add(w.slice(0, -2));
-  if (w.endsWith("s") && !w.endsWith("ss")) add(w.slice(0, -1));
+  if (/(s|x|z|ch|sh|o)es$/.test(w)) add(w.slice(0, -2), 2);
+  if (w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("'s")) add(w.slice(0, -1));
+  if (/^.{1,2}ied$/.test(w)) add(w.slice(0, -1)); // tied → tie
   if (w.endsWith("ied")) add(w.slice(0, -3) + "y");
-  if (w.endsWith("ed")) {
-    const stem = w.slice(0, -2);
-    add(stem);
-    add(stem + "e");
-    if (isDoubledConsonant(stem)) add(stem.slice(0, -1));
-  }
-  if (w.endsWith("ing")) {
-    const stem = w.slice(0, -3);
-    add(stem);
-    add(stem + "e");
-    if (isDoubledConsonant(stem)) add(stem.slice(0, -1));
-  }
+  if (w.endsWith("ed")) addVerbStem(w.slice(0, -2), add);
+  if (w.endsWith("ing")) addVerbStem(w.slice(0, -3), add);
   return out;
+}
+
+/** -ed・-ing を外した語幹から、元の形の候補を優先順に足す */
+function addVerbStem(stem: string, add: (candidate: string, minLength?: number) => void) {
+  if (stem.length < 2) return;
+  if (isDoubledConsonant(stem)) {
+    // ss・ll・ff・zz で終わる元の形は多い（passed → pass、called → call）ので、そのままを先に試す
+    if (/(ss|ll|ff|zz)$/.test(stem)) add(stem);
+    add(stem.slice(0, -1));
+    add(stem);
+    return;
+  }
+  if (/[aeiouy]$/.test(stem)) {
+    add(stem, 2);
+    return;
+  }
+  if (endsConsonantVowelConsonant(stem)) {
+    add(stem + "e");
+    add(stem);
+  } else {
+    add(stem);
+    add(stem + "e");
+  }
 }
 
 function isDoubledConsonant(stem: string): boolean {
   const n = stem.length;
   return n >= 2 && stem[n - 1] === stem[n - 2] && !/[aeiou]/.test(stem[n - 1]);
+}
+
+/** 子音＋母音＋子音で終わるか（2文字なら母音＋子音：us → use） */
+function endsConsonantVowelConsonant(stem: string): boolean {
+  const tail = stem.length === 2 ? "_" + stem : stem.slice(-3);
+  return /^[^aeiou][aeiou][^aeiouwxy]$/.test(tail);
 }

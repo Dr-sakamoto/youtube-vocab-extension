@@ -76,3 +76,62 @@ test("訳の補足の括弧書きは外す（外すと空なら残す）", () =>
   assert.equal(glossOf({ id: "b", target: "b", answers: ["取る(手に)"] }), "取る");
   assert.equal(glossOf({ id: "c", target: "c", answers: ["（略）"] }), "（略）");
 });
+
+test("語形の戻し方：誤った語に化けない順番", () => {
+  const first = (w, dict) => lemmaCandidates(w).find((c) => dict.includes(c));
+  assert.equal(first("doing", ["doe", "do"]), "do");
+  assert.equal(first("fired", ["fir", "fire"]), "fire");
+  assert.equal(first("scared", ["scar", "scare"]), "scare");
+  assert.equal(first("hoping", ["hop", "hope"]), "hope");
+  assert.equal(first("putting", ["putt", "put"]), "put");
+  assert.equal(first("stopped", ["stopp", "stop"]), "stop");
+  assert.equal(first("wanted", ["want", "wante"]), "want");
+  assert.equal(first("used", ["us", "use"]), "use");
+  assert.equal(first("miles", ["mil", "mile"]), "mile");
+  assert.equal(first("games", ["gam", "game"]), "game");
+  assert.equal(first("boxes", ["boxe", "box"]), "box");
+  assert.equal(first("goes", ["goe", "go"]), "go");
+});
+
+test("文の途中の大文字の語は、一般語の辞書では引かない（人名など）", () => {
+  const d = buildDictionary([{ id: "frank:adjective", target: "frank", answers: ["率直な"] }], {
+    jam: ["ジャム", 3782],
+    then: ["それから", 100],
+  });
+  const ids = (line) => annotateLine(line, d).filter((s) => s.entry).map((s) => s.entry.id);
+  assert.deepEqual(ids("I met James today"), []);
+  assert.deepEqual(ids("James. Then we left"), ["ej:then"]); // 文頭は引く
+  assert.deepEqual(ids("I met Frank"), ["frank:adjective"]); // vocab-app の語は引く
+});
+
+test("vocab-app の語にも一般語の頻度順位を持たせる（熟語は最もまれな語）", () => {
+  const d = buildDictionary(
+    [
+      { id: "minute:noun", target: "minute", answers: ["分"] },
+      { id: "take-in:phrasal-verb", target: "take in", answers: ["摂取する"] },
+      { id: "x:noun", target: "zzzz", answers: ["?"] },
+    ],
+    { minute: ["分", 300], take: ["取る", 80], in: ["中に", 10] },
+  );
+  assert.equal(d.byId.get("minute:noun").rank, 300);
+  assert.equal(d.byId.get("take-in:phrasal-verb").rank, 80);
+  assert.equal(d.byId.get("x:noun").rank, undefined);
+});
+
+test("ss・ll で終わる元の形、短い -ied・-ies", () => {
+  const first = (w, dict) => lemmaCandidates(w).find((c) => dict.includes(c));
+  assert.equal(first("passed", ["pas", "pass"]), "pass");
+  assert.equal(first("called", ["cal", "call"]), "call");
+  assert.equal(first("rebelled", ["rebel"]), "rebel");
+  assert.equal(first("tied", ["ti", "tie"]), "tie");
+  assert.equal(first("dies", ["dy", "die"]), "die");
+  assert.equal(first("studied", ["study"]), "study");
+});
+
+test("字幕に出た形のほうがよく出る語なら、その順位で易しさを判定する", () => {
+  const d = buildDictionary([], { mile: ["マイル", 3105] }, { miles: 1500 });
+  const [seg] = annotateLine("miles", d).filter((s) => s.entry);
+  assert.equal(seg.entry.id, "ej:mile");
+  assert.equal(seg.entry.rank, 1500);
+  assert.equal(d.byId.get("ej:mile").rank, 3105); // 辞書の語そのものは変えない
+});

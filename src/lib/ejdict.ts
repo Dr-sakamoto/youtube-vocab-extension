@@ -29,6 +29,8 @@ export function headwords(field: string): string[] {
   return field
     .split(",")
     .map((h) => h.trim())
-    // 固有名詞（大文字始まり）や記号を含む見出しは字幕の照合に使わない
-    .filter((h) => /^[a-z][a-z' -]*[a-z]$/.test(h));
+    // 固有名詞（大文字始まり）や記号を含む見出しは字幕の照合に使わない。
+    // 短縮形（don't・you're）も除く：頻度表では don と t に分かれて数えられており
+    // 順位が引けず、まれな語として訳が付いてしまう（実際はごく易しい語）
+    .filter((h) => /^[a-z][a-z -]*[a-z]$/.test(h));
 }

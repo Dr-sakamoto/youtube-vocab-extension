@@ -10,6 +10,10 @@
 // 使い方: npm run import-dictionary
 import { writeFile } from "node:fs/promises";
 import { headwords, shortGloss } from "../src/lib/ejdict.ts";
+import { lemmaCandidates } from "../src/lib/tokenize.ts";
+
+/** 活用した形の順位を持つ範囲（易しい語の線をレベル判定で上げても足りるように広めに） */
+const FORM_RANK_LIMIT = 15000;
 
 const EJDICT = "https://raw.githubusercontent.com/kujirahand/EJDict/master/src";
 const FREQ = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt";
@@ -52,3 +56,15 @@ for (const letter of "abcdefghijklmnopqrstuvwxyz") {
 
 await writeFile("data/general.json", JSON.stringify(out) + "\n");
 console.log(`${Object.keys(out).length} 語を data/general.json に書き出しました`);
+
+// 活用した形の頻度順位（data/forms.json）。miles は mile（3105位）より易しい（1000位台）ので、
+// 字幕に出た形がよく出る語なら、元の形の順位ではなくこちらで「易しい語」と判定する。
+// 見出しとして辞書にある形は general.json の順位で足りるので、それ以外の形だけを持つ。
+const forms = {};
+for (const [word, r] of rank) {
+  if (r > FORM_RANK_LIMIT) break;
+  if (word in out || !/^[a-z]+$/.test(word)) continue;
+  if (lemmaCandidates(word).slice(1).some((c) => c in out)) forms[word] = r;
+}
+await writeFile("data/forms.json", JSON.stringify(forms) + "\n");
+console.log(`${Object.keys(forms).length} の活用形を data/forms.json に書き出しました`);

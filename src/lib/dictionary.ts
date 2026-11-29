@@ -16,6 +16,9 @@ export interface VocabEntry {
 /** data/general.json の形：{ 見出し: [訳, 頻度順位] } */
 export type GeneralDictionary = Record<string, [string, number]>;
 
+/** data/forms.json の形：{ 活用した形: 頻度順位 }（miles: 1500 など） */
+export type FormRanks = Record<string, number>;
+
 /** 一般語の ID。vocab-app の ID（`target:品詞`）と衝突しないよう接頭辞を付ける */
 export function generalId(headword: string): string {
   return `ej:${headword}`;
@@ -26,6 +29,8 @@ export interface Dictionary {
   byKey: Map<string, VocabEntry>;
   /** ID → 語（視聴後テストで出題する語を引く） */
   byId: Map<string, VocabEntry>;
+  /** 活用した形の頻度順位 */
+  formRanks: FormRanks;
   /** 見出しの最大語数（句動詞など） */
   maxWords: number;
 }
@@ -46,7 +51,11 @@ function keyOf(target: string): string {
  *
  * vocab-app の語彙を一般語より優先する（学習の対象で、訳も文脈に合わせて選ばれているため）。
  */
-export function buildDictionary(entries: VocabEntry[], general: GeneralDictionary = {}): Dictionary {
+export function buildDictionary(
+  entries: VocabEntry[],
+  general: GeneralDictionary = {},
+  formRanks: FormRanks = {},
+): Dictionary {
   const byKey = new Map<string, VocabEntry>();
   const byId = new Map<string, VocabEntry>();
   let maxWords = 1;
@@ -56,12 +65,31 @@ export function buildDictionary(entries: VocabEntry[], general: GeneralDictionar
     byId.set(entry.id, entry);
     maxWords = Math.max(maxWords, key.split(" ").length);
   };
-  for (const entry of entries) add(keyOf(entry.target), entry);
+  for (const entry of entries) {
+    // vocab-app の語にも、一般語の頻度順位があれば持たせる（minute・weird などの易しい語を除くため）
+    const key = keyOf(entry.target);
+    const rank = rankOf(key, general);
+    add(key, rank === undefined ? entry : { ...entry, rank });
+  }
   for (const [headword, [gloss, rank]] of Object.entries(general)) {
     const key = keyOf(headword);
     add(key, { id: generalId(key), target: headword, answers: [gloss], general: true, rank });
   }
-  return { byKey, byId, maxWords: Math.min(maxWords, 4) };
+  return { byKey, byId, formRanks, maxWords: Math.min(maxWords, 4) };
+}
+
+/**
+ * 見出しの頻度順位を一般語の辞書から引く。熟語は構成する語のうち最もまれな語の順位。
+ * どれかの語の順位が分からなければ undefined（まれな語として扱う）。
+ */
+function rankOf(key: string, general: GeneralDictionary): number | undefined {
+  let max = 0;
+  for (const word of key.split(" ")) {
+    const rank = general[word]?.[1];
+    if (!rank) return undefined;
+    max = Math.max(max, rank);
+  }
+  return max;
 }
 
 /**
@@ -115,6 +143,8 @@ function matchAt(
   }
 
   const heads = lemmaCandidates(tokens[start].text);
+  // 文の途中で大文字で始まる語は固有名詞とみなし、一般語の辞書では引かない（James → jam）
+  const properNoun = /^[A-Z]/.test(tokens[start].text) && !isSentenceStart(tokens, start);
   for (let n = words.length; n >= 1; n--) {
     const rest = words
       .slice(1, n)
@@ -123,10 +153,32 @@ function matchAt(
     for (const head of heads) {
       const key = rest ? `${head} ${rest}` : head;
       const entry = dict.byKey.get(key);
-      if (entry) return { entry, end: words[n - 1].end };
+      if (entry && !(properNoun && entry.general)) {
+        return { entry: withSurfaceRank(entry, n === 1 ? words[0].text : null, dict), end: words[n - 1].end };
+      }
     }
   }
   return null;
+}
+
+/**
+ * 字幕に出た形のほうがよく出る語なら、その順位にする（miles は mile より易しい）。
+ * 語そのもの（ID・訳）は変えず、易しさの判定に使う順位だけを差し替えた写しを返す。
+ */
+function withSurfaceRank(entry: VocabEntry, surface: string | null, dict: Dictionary): VocabEntry {
+  if (!surface) return entry;
+  const rank = dict.formRanks[surface.replace(/’/g, "'")];
+  if (!rank || (entry.rank !== undefined && entry.rank !== 0 && entry.rank <= rank)) return entry;
+  return { ...entry, rank };
+}
+
+/** その語が文の頭か（行の最初の語、または直前に . ! ? がある） */
+function isSentenceStart(tokens: ReturnType<typeof tokenize>, index: number): boolean {
+  for (let i = index - 1; i >= 0; i--) {
+    if (tokens[i].isWord) return false;
+    if (/[.!?]/.test(tokens[i].text)) return true;
+  }
+  return true;
 }
 
 function pushText(segments: Segment[], text: string) {
