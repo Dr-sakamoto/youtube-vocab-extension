@@ -1,6 +1,10 @@
 /**
  * 字幕の上書き表示。YouTube 標準の字幕は隠し、同じ位置に
- * 「未定着の語にだけ訳をルビで添えた字幕」を出す。
+ * 「未定着の語にだけ訳を添えた字幕」を出す。
+ *
+ * 訳を添える語は、英単語に色付きの四角いマーカーを引き、その真上に訳を
+ * 詰めたラベルで中央寄せに置く。ルビ（<ruby>）だと短い訳が長い英単語の幅いっぱいに
+ * 引き伸ばされ（circumstances の上の「状　　況」）、読みにくかったため。
  *
  * 視聴の流れを切らないことを優先し、クリックや一時停止を求める要素は置かない。
  */
@@ -17,12 +21,24 @@ const CSS = `
   display: flex; justify-content: center; pointer-events: none; z-index: 40;
 }
 #${ROOT_ID} .yve-line {
-  max-width: 80%; padding: 0.2em 0.5em; border-radius: 4px;
-  background: rgba(8, 8, 8, 0.75); color: #fff; text-align: center;
-  font-size: clamp(16px, 2.4vw, 32px); line-height: 2.1;
+  max-width: 80%; padding: 0.15em 0.5em 0.25em; border-radius: 6px;
+  background: rgba(8, 8, 8, 0.78); color: #fff; text-align: center;
+  font-size: clamp(16px, 2.4vw, 32px); line-height: 1.4;
+  font-family: "YouTube Noto", Roboto, Arial, "Hiragino Sans", "Yu Gothic UI", sans-serif;
 }
-#${ROOT_ID} ruby { ruby-position: over; }
-#${ROOT_ID} rt { font-size: 0.5em; color: #ffd866; letter-spacing: 0; }
+#${ROOT_ID} .yve-gloss {
+  display: inline-flex; flex-direction: column; align-items: center;
+  vertical-align: bottom; margin: 0 0.05em;
+}
+#${ROOT_ID} .yve-ja {
+  font-size: 0.5em; line-height: 1.25; font-weight: 700; letter-spacing: 0;
+  white-space: nowrap; color: #1b1b1b; background: #ffd866;
+  padding: 0.05em 0.4em; border-radius: 0.35em; margin-bottom: 0.12em;
+}
+#${ROOT_ID} .yve-en {
+  line-height: 1.4; padding: 0 0.12em; border-radius: 0.2em;
+  background: rgba(255, 216, 102, 0.2); box-shadow: inset 0 -0.1em 0 #ffd866;
+}
 `;
 
 export function ensureOverlay(player: HTMLElement): HTMLElement {
@@ -62,12 +78,16 @@ export function renderLine(
   line.className = "yve-line";
   for (const segment of segments) {
     if (segment.entry && showGloss(segment.entry.id)) {
-      const ruby = document.createElement("ruby");
-      ruby.append(segment.text);
-      const rt = document.createElement("rt");
-      rt.textContent = glossOf(segment.entry);
-      ruby.appendChild(rt);
-      line.appendChild(ruby);
+      const word = document.createElement("span");
+      word.className = "yve-gloss";
+      const ja = document.createElement("span");
+      ja.className = "yve-ja";
+      ja.textContent = glossOf(segment.entry);
+      const en = document.createElement("span");
+      en.className = "yve-en";
+      en.textContent = segment.text;
+      word.append(ja, en);
+      line.appendChild(word);
     } else {
       line.append(segment.text);
     }
