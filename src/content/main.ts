@@ -38,6 +38,7 @@ import { log } from "../lib/log";
 import { isCaptionsMessage } from "../lib/messages";
 import { ensureOverlay, removeOverlay, renderLine } from "./overlay";
 import { closeQuiz, isQuizOpen, showQuiz, type QuizQuestion } from "./quiz";
+import { ensureQuizButton, flashButton, removeQuizButton } from "./quizButton";
 import {
   loadState,
   onWordStatsChanged,
@@ -268,6 +269,7 @@ function tick() {
   const v = video();
   if (!track || !p || !v) return;
   const root = ensureOverlay(p);
+  ensureQuizButton(p, openQuizFromButton);
   const index = captionsOn() ? findCueIndex(track.cues, v.currentTime * 1000) : -1;
   if (index !== renderedIndex) {
     renderedIndex = index;
@@ -318,10 +320,13 @@ function distractorPool(): string[] {
   return pool;
 }
 
-/** 動画を最後まで見たら、プレイヤーの上に視聴後テストを出す */
-function startQuiz(t: Track) {
+/**
+ * 視聴後テストを出す。動画を最後まで見たとき（3問以上あるとき）と、「テスト」ボタンを
+ * 押したとき（1問からでも）に呼ぶ。出した問題の数を返す（出さなければ 0）。
+ */
+function startQuiz(t: Track, minQuestions: number = MIN_QUIZ_QUESTIONS): number {
   const p = player();
-  if (!p || isQuizOpen()) return;
+  if (!p || isQuizOpen()) return 0;
   const plan = planQuiz({ videoWords: t.words, videoId: t.videoId, stats, encounters, now: Date.now() });
   const questions: QuizQuestion[] = [];
   for (const item of plan) {
@@ -338,9 +343,9 @@ function startQuiz(t: Track) {
       context: t.videoId === track?.videoId ? t.contexts[entry.id] : undefined,
     });
   }
-  if (questions.length < MIN_QUIZ_QUESTIONS) {
+  if (questions.length < minQuestions || questions.length === 0) {
     log("出題できる語が少ないので視聴後テストは省略します", { count: questions.length });
-    return;
+    return 0;
   }
   log("視聴後テストを出します", { count: questions.length });
   showQuiz(p, questions, {
@@ -354,6 +359,19 @@ function startQuiz(t: Track) {
     },
   });
   cancelAutoplay();
+  return questions.length;
+}
+
+/** 「テスト」ボタン：再生を止めて、その時点までに出会った語でテストを出す */
+function openQuizFromButton(button: HTMLButtonElement) {
+  if (!track || isQuizOpen()) return;
+  const v = video();
+  const wasPlaying = v ? !v.paused : false;
+  v?.pause();
+  if (startQuiz(track, 1) === 0) {
+    flashButton(button, "まだ語がありません");
+    if (wasPlaying) void v?.play();
+  }
 }
 
 /**
@@ -379,6 +397,7 @@ function resetTrack() {
   track = null;
   renderedIndex = -2;
   removeOverlay(player());
+  removeQuizButton();
 }
 
 function onCaptions(url: string, body: string) {
