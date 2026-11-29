@@ -64,7 +64,8 @@ interface Json3Event {
 export function parseJson3(body: string): Cue[] | null {
   let data: unknown;
   try {
-    data = JSON.parse(body);
+    // JSON の前に乗っ取り防止の `)]}'` が付いて返ることがある
+    data = JSON.parse(body.replace(/^\)\]\}'[^\n]*\n?/, ""));
   } catch {
     return null;
   }
@@ -116,4 +117,109 @@ export function findCueIndex(cues: Cue[], timeMs: number): number {
     if (last - i >= 3) break;
   }
   return -1;
+}
+
+/**
+ * 字幕の応答を形式を問わず字幕行にする。どの形式としても読めなければ null。
+ *
+ * YouTube は要求に応じて json3・srv3（XML）・srv1（XML）・WebVTT のどれかで返す。
+ * プレイヤーがどれを使うかは変わりうるので、全部受け付ける。
+ */
+export function parseCaptions(body: string): Cue[] | null {
+  const text = body.replace(/^\uFEFF/, "").trimStart();
+  if (!text) return null;
+  if (text.startsWith("WEBVTT")) return parseVtt(text);
+  if (text.startsWith("<")) return parseSrv3(text) ?? parseSrv1(text);
+  return parseJson3(text);
+}
+
+/** srv3：`<p t="開始ms" d="長さms">…</p>`（自動生成字幕は中が `<s>単語</s>` に分かれる） */
+export function parseSrv3(xml: string): Cue[] | null {
+  if (!/<timedtext[^>]*format="3"/.test(xml) && !/<p\s[^>]*\bt="/.test(xml)) return null;
+  const cues: Cue[] = [];
+  for (const m of xml.matchAll(/<p\s([^>]*)>([\s\S]*?)<\/p>/g)) {
+    const attrs = readAttrs(m[1]);
+    const startMs = Number(attrs.t);
+    if (!Number.isFinite(startMs)) continue;
+    const text = cleanText(m[2]);
+    if (!text) continue;
+    cues.push({ startMs, endMs: startMs + Math.max(0, Number(attrs.d) || 0), text });
+  }
+  return finish(cues);
+}
+
+/** srv1：`<text start="開始秒" dur="長さ秒">…</text>` */
+export function parseSrv1(xml: string): Cue[] | null {
+  if (!/<text\s[^>]*\bstart="/.test(xml)) return null;
+  const cues: Cue[] = [];
+  for (const m of xml.matchAll(/<text\s([^>]*)>([\s\S]*?)<\/text>/g)) {
+    const attrs = readAttrs(m[1]);
+    const start = Number(attrs.start);
+    if (!Number.isFinite(start)) continue;
+    // srv1 は本文がもう一段エスケープされていることがある（&amp;#39; など）
+    const text = cleanText(decodeEntities(m[2]));
+    if (!text) continue;
+    const startMs = Math.round(start * 1000);
+    cues.push({ startMs, endMs: startMs + Math.round(Math.max(0, Number(attrs.dur) || 0) * 1000), text });
+  }
+  return finish(cues);
+}
+
+/** WebVTT：`00:00:01.000 --> 00:00:03.500` の次の行から空行までが1行 */
+export function parseVtt(vtt: string): Cue[] | null {
+  const cues: Cue[] = [];
+  const blocks = vtt.replace(/\r/g, "").split(/\n{2,}/);
+  for (const block of blocks) {
+    const lines = block.split("\n");
+    const timing = lines.findIndex((l) => l.includes("-->"));
+    if (timing < 0) continue;
+    const [from, to] = lines[timing].split("-->").map((t) => vttTime(t.trim().split(/\s/)[0]));
+    if (from === null || to === null) continue;
+    const text = cleanText(lines.slice(timing + 1).join(" "));
+    if (!text) continue;
+    cues.push({ startMs: from, endMs: to, text });
+  }
+  return finish(cues);
+}
+
+function vttTime(value: string): number | null {
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})$/.exec(value);
+  if (!m) return null;
+  const [, h = "0", min, sec, ms] = m;
+  return ((Number(h) * 60 + Number(min)) * 60 + Number(sec)) * 1000 + Number(ms.padEnd(3, "0"));
+}
+
+function readAttrs(source: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  for (const m of source.matchAll(/([\w:-]+)="([^"]*)"/g)) attrs[m[1]] = m[2];
+  return attrs;
+}
+
+/** タグを外し、文字参照を戻し、空白を1つに畳む */
+function cleanText(markup: string): string {
+  return decodeEntities(markup.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, ""))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, code: string) => {
+    const lower = code.toLowerCase();
+    if (lower.startsWith("#x")) return safeChar(parseInt(lower.slice(2), 16), whole);
+    if (lower.startsWith("#")) return safeChar(parseInt(lower.slice(1), 10), whole);
+    return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " }[lower] ?? whole;
+  });
+}
+
+function safeChar(code: number, fallback: string): string {
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return fallback;
+  }
+}
+
+function finish(cues: Cue[]): Cue[] | null {
+  if (cues.length === 0) return null;
+  return cues.sort((a, b) => a.startMs - b.startMs);
 }

@@ -68,3 +68,45 @@ test("再生位置の字幕行を引く。重なっていれば後から始ま�
   assert.equal(findCueIndex(cues, 7000), -1);
   assert.equal(findCueIndex([], 0), -1);
 });
+
+import { parseCaptions } from "../src/lib/captions.ts";
+
+test("json3：乗っ取り防止の接頭辞が付いていても読む", () => {
+  const body = ")]}'\n" + JSON.stringify({ events: [{ tStartMs: 10, dDurationMs: 5, segs: [{ utf8: "hi" }] }] });
+  assert.deepEqual(parseCaptions(body), [{ startMs: 10, endMs: 15, text: "hi" }]);
+});
+
+test("srv3（XML）：単語ごとの <s> をつなぎ、文字参照を戻す", () => {
+  const xml = `<?xml version="1.0" encoding="utf-8" ?><timedtext format="3"><body>
+<p t="1200" d="3000" w="1"><s ac="0">it&#39;s</s><s t="400" ac="0"> inevitable</s></p>
+<p t="0" d="500">Tom &amp; Jerry<br/>again</p>
+<p t="5000" d="10" a="1">
+</p></body></timedtext>`;
+  assert.deepEqual(parseCaptions(xml), [
+    { startMs: 0, endMs: 500, text: "Tom & Jerry again" },
+    { startMs: 1200, endMs: 4200, text: "it's inevitable" },
+  ]);
+});
+
+test("srv1（XML）：秒単位・二重エスケープも読む", () => {
+  const xml = `<?xml version="1.0"?><transcript><text start="1.5" dur="2.25">don&amp;#39;t stop</text><text start="0" dur="1">a &amp;amp; b</text></transcript>`;
+  assert.deepEqual(parseCaptions(xml), [
+    { startMs: 0, endMs: 1000, text: "a & b" },
+    { startMs: 1500, endMs: 3750, text: "don't stop" },
+  ]);
+});
+
+test("WebVTT：時刻行の次から空行までを1行にする（タグは外す）", () => {
+  const vtt = "WEBVTT\nKind: captions\n\n00:00:01.000 --> 00:00:03.500 align:start\n<c>hello</c>\nworld\n\n01:02:03.4 --> 01:02:04.000\nlater";
+  assert.deepEqual(parseCaptions(vtt), [
+    { startMs: 1000, endMs: 3500, text: "hello world" },
+    { startMs: 3723400, endMs: 3724000, text: "later" },
+  ]);
+});
+
+test("空・未知の形式は null", () => {
+  assert.equal(parseCaptions(""), null);
+  assert.equal(parseCaptions("   "), null);
+  assert.equal(parseCaptions("<html><body>error</body></html>"), null);
+  assert.equal(parseCaptions("garbage"), null);
+});

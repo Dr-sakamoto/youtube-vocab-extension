@@ -12,7 +12,7 @@ import vocab from "../../data/vocab.json";
 import {
   findCueIndex,
   isEnglishTrack,
-  parseJson3,
+  parseCaptions,
   readTrackInfo,
   type Cue,
 } from "../lib/captions";
@@ -163,9 +163,13 @@ function onCaptions(url: string, body: string) {
     if (track?.videoId === videoId) resetTrack();
     return;
   }
-  const cues = parseJson3(body);
+  const cues = parseCaptions(body);
   if (!cues || cues.length === 0) {
-    log("字幕を解析できませんでした（標準表示のまま）", { head: body.slice(0, 40) });
+    log("字幕を解析できませんでした（標準表示のまま）", {
+      fmt: new URL(url, location.href).searchParams.get("fmt"),
+      bytes: body.length,
+      head: body.slice(0, 80),
+    });
     return;
   }
   log("英語字幕を読み込みました。訳付き字幕に切り替えます", {
