@@ -6,9 +6,14 @@
  * プレイヤーの通信を書き換えたり止めたりもしない（応答は複製を読むだけ）。
  */
 import { isTimedTextUrl } from "../lib/captions";
+import { log } from "../lib/log";
 import { MESSAGE_SOURCE, type CaptionsMessage } from "../lib/messages";
+import { readResponseBody } from "../lib/responseBody";
+
+log("スクリプト開始（字幕の受け取りを準備）");
 
 function forward(url: string, body: string) {
+  log("字幕の通信を受け取りました", { bytes: body.length });
   const message: CaptionsMessage = { source: MESSAGE_SOURCE, type: "captions", url, body };
   window.postMessage(message, window.location.origin);
 }
@@ -45,11 +50,15 @@ XMLHttpRequest.prototype.open = function (
     if (isTimedTextUrl(href)) {
       this.addEventListener("load", () => {
         try {
-          if (this.status >= 200 && this.status < 300 && typeof this.responseText === "string") {
-            forward(href, this.responseText);
+          if (this.status < 200 || this.status >= 300) return;
+          const body = readResponseBody(this);
+          if (body === null) {
+            log("字幕の応答を読めない形式でした", { responseType: this.responseType });
+            return;
           }
+          forward(href, body);
         } catch {
-          // responseType が text 以外なら読めない。黙って諦める
+          // 読めなければ黙って諦める（プレイヤーを巻き込まない）
         }
       });
     }
