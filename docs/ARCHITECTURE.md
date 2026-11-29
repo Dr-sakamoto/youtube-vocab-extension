@@ -30,6 +30,7 @@
 |---|---|---|---|
 | `wordStats` | 語ごとの正解・誤答・連続正解・最終解答時刻 | chrome.storage.local | Supabase `word_stats`（vocab-app と共有） |
 | `encounters` | 語ごとの字幕で出会った回数・動画 | chrome.storage.local | Supabase の新テーブル |
+| `glossCache` | AI の文脈訳（行の開始時刻・区間の番号・語の表記・訳。字幕の文は持たない）。直近30トラック | localStorage / chrome.storage.local | 同左 |
 | `pendingSessions` | 視聴後テスト待ちの動画と、そこで出会った語 | chrome.storage.local | 同上 |
 
 `wordStats` は vocab-app の `WordStat` と同じ形・同じキー（`target:品詞`）にしてある。
