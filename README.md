@@ -11,7 +11,8 @@ YouTube の英語字幕に、**まだ覚えていない単語だけ**日本語�
 ## いまできること（v0.1）
 
 - 英語字幕がある動画を開くと、英語字幕（CC）を自動でオンにする
-- 英語字幕の未定着語に、日本語訳をルビで添える（YouTube 標準の字幕と差し替え）
+- 英語字幕の未定着語に、日本語訳を添える（YouTube 標準の字幕と差し替え）
+- vocab-app の語彙に無い語も、一般の英和辞書（約3.9万語）で訳す。字幕での頻度が上位3,000位までの易しい語には訳を出さない
 - 句動詞（`take in` など）と規則的な語形変化（`alleviated` → `alleviate`）を照合
 - 定着した語は訳を出さない（判定は vocab-app と同じ：正解2回以上・誤答1回につき正解2回）
 - 字幕で出会った語を記録し、見終えた動画を「視聴後テスト待ち」として保存
@@ -63,3 +64,12 @@ npm run typecheck
 ```sh
 npm run import-vocab -- ../vocab-app
 ```
+
+## 辞書データの出典とライセンス
+
+| ファイル | 中身 | 出典 | ライセンス |
+|---|---|---|---|
+| `data/vocab.json` | 学習の対象語（3,434語）と訳 | [vocab-app](https://github.com/Dr-sakamoto/vocab-app) | vocab-app に準じる |
+| `data/general.json` | 一般語の短い訳と、字幕での頻度順位 | 訳：[EJDict](https://github.com/kujirahand/EJDict)（CC0）<br>頻度：[FrequencyWords](https://github.com/hermitdave/FrequencyWords) 2018 en_50k（OpenSubtitles） | **CC BY-SA 4.0**（頻度データの継承） |
+
+`data/general.json` は `npm run import-dictionary` で作り直せる。

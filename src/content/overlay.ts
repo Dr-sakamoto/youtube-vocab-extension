@@ -8,7 +8,7 @@
  *
  * 視聴の流れを切らないことを優先し、クリックや一時停止を求める要素は置かない。
  */
-import { glossOf, type Segment } from "../lib/dictionary";
+import { glossOf, type Segment, type VocabEntry } from "../lib/dictionary";
 
 const ROOT_ID = "yve-overlay";
 const STYLE_ID = "yve-style";
@@ -70,14 +70,14 @@ export function removeOverlay(player: HTMLElement | null): void {
 export function renderLine(
   root: HTMLElement,
   segments: Segment[] | null,
-  showGloss: (wordId: string) => boolean,
+  showGloss: (entry: VocabEntry) => boolean,
 ): void {
   root.replaceChildren();
   if (!segments || segments.length === 0) return;
   const line = document.createElement("div");
   line.className = "yve-line";
   for (const segment of segments) {
-    if (segment.entry && showGloss(segment.entry.id)) {
+    if (segment.entry && showGloss(segment.entry)) {
       const word = document.createElement("span");
       word.className = "yve-gloss";
       const ja = document.createElement("span");

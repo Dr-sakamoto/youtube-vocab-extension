@@ -57,3 +57,23 @@ export function isDueForReview(stat: WordStat | undefined, now: number): boolean
   const step = Math.min(streak, REVIEW_INTERVAL_DAYS.length - 1);
   return now - stat.lastAnswered >= REVIEW_INTERVAL_DAYS[step] * DAY_MS;
 }
+
+/**
+ * 一般語のうち、これより頻度順位が高い（数字が小さい）語は「誰でも知っている易しい語」として
+ * 訳を出さず、学習の対象にもしない。仮の値で、初回のレベル判定の結果で置き換える。
+ */
+export const EASY_RANK_LIMIT = 3000;
+
+/**
+ * 学習の対象になる語か（訳を出す候補で、出会った記録を残す語）。
+ * - vocab-app の語彙はすべて対象
+ * - 一般語は、易しい語（頻度順位が EASY_RANK_LIMIT 以内）を除く。頻度表に無いまれな語（0）は対象
+ */
+export function isStudyTarget(
+  entry: { general?: boolean; rank?: number },
+  easyRankLimit: number = EASY_RANK_LIMIT,
+): boolean {
+  if (!entry.general) return true;
+  const rank = entry.rank ?? 0;
+  return rank === 0 || rank > easyRankLimit;
+}
