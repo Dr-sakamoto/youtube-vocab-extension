@@ -41,6 +41,15 @@ export async function pushPendingSession(session: WatchSession): Promise<void> {
   await backend.set({ pendingSessions: next.slice(0, 10) });
 }
 
+export async function saveWordStats(wordStats: WordStats): Promise<void> {
+  await backend.set({ wordStats });
+}
+
+export async function removePendingSession(videoId: string): Promise<void> {
+  const { pendingSessions } = await loadState();
+  await backend.set({ pendingSessions: pendingSessions.filter((s) => s.videoId !== videoId) });
+}
+
 export function onWordStatsChanged(listener: (stats: WordStats) => void): void {
   backend.onChanged("wordStats", (value) => listener((value as WordStats | undefined) ?? {}));
 }

@@ -25,20 +25,26 @@ import {
   type VocabEntry,
 } from "../lib/dictionary";
 import { recordEncounter, type Encounters } from "../lib/encounters";
-import { isStudyTarget, shouldGloss, type WordStats } from "../lib/mastery";
+import { applyAnswer, isStudyTarget, shouldGloss, type WordStats } from "../lib/mastery";
+import { planQuiz } from "../lib/quizPlan";
 import { log } from "../lib/log";
 import { isCaptionsMessage } from "../lib/messages";
 import { ensureOverlay, removeOverlay, renderLine } from "./overlay";
+import { closeQuiz, isQuizOpen, showQuiz, type QuizQuestion } from "./quiz";
 import {
   loadState,
   onWordStatsChanged,
   pushPendingSession,
+  removePendingSession,
   saveEncounters,
+  saveWordStats,
 } from "./storage";
 
 /** 途中で離れた動画も、これだけ語に出会っていれば視聴後テストの対象にする */
 const MIN_WORDS_FOR_SESSION = 5;
 const SAVE_INTERVAL_MS = 10_000;
+/** 出題できる語がこれより少なければ視聴後テストは出さない */
+const MIN_QUIZ_QUESTIONS = 3;
 
 const dictionary = buildDictionary(vocab as VocabEntry[], general as unknown as GeneralDictionary);
 
@@ -52,6 +58,8 @@ interface Track {
   segments: (Segment[] | undefined)[];
   shownCues: Set<number>;
   words: Record<string, number>;
+  /** 語ごとに、最初に出会った字幕の1行（視聴後テストで添える。保存はしない） */
+  contexts: Record<string, string>;
 }
 
 let track: Track | null = null;
@@ -99,6 +107,7 @@ function noteEncounters(index: number, segs: Segment[]) {
     if (!seg.entry || !isStudyTarget(seg.entry)) continue;
     const id = seg.entry.id;
     track.words[id] = (track.words[id] ?? 0) + 1;
+    track.contexts[id] ??= track.cues[index].text;
     encounters = recordEncounter(encounters, id, track.videoId, now);
     encountersDirty = true;
   }
@@ -149,6 +158,57 @@ async function finishTrack(reason: "ended" | "left") {
   await flushEncounters();
 }
 
+/** 動画を最後まで見たら、プレイヤーの上に視聴後テストを出す */
+function startQuiz(t: Track) {
+  const p = player();
+  if (!p || isQuizOpen()) return;
+  const plan = planQuiz({ videoWords: t.words, videoId: t.videoId, stats, encounters, now: Date.now() });
+  const questions: QuizQuestion[] = [];
+  for (const item of plan) {
+    const entry = dictionary.byId.get(item.wordId);
+    if (!entry) continue;
+    questions.push({
+      wordId: entry.id,
+      prompt: entry.target,
+      answers: entry.answers,
+      context: t.videoId === track?.videoId ? t.contexts[entry.id] : undefined,
+    });
+  }
+  if (questions.length < MIN_QUIZ_QUESTIONS) {
+    log("出題できる語が少ないので視聴後テストは省略します", { count: questions.length });
+    return;
+  }
+  log("視聴後テストを出します", { count: questions.length });
+  showQuiz(p, questions, {
+    onAnswer(wordId, correct) {
+      stats = { ...stats, [wordId]: applyAnswer(stats[wordId], correct, Date.now()) };
+      void saveWordStats(stats);
+    },
+    onClose() {
+      void removePendingSession(t.videoId);
+      rerender();
+    },
+  });
+  cancelAutoplay();
+}
+
+/**
+ * 次の動画への自動再生のカウントダウンを止める（テストの途中で別の動画に移らないように）。
+ * 自動再生の設定そのものは変えない。
+ */
+function cancelAutoplay() {
+  const deadline = Date.now() + 5_000;
+  const tryCancel = () => {
+    const button = document.querySelector<HTMLElement>(".ytp-autonav-endscreen-upnext-cancel-button");
+    if (button && button.offsetParent !== null) {
+      button.click();
+      return;
+    }
+    if (Date.now() < deadline && isQuizOpen()) setTimeout(tryCancel, 250);
+  };
+  tryCancel();
+}
+
 function resetTrack() {
   if (frame) cancelAnimationFrame(frame);
   frame = 0;
@@ -192,6 +252,7 @@ function onCaptions(url: string, body: string) {
     segments: [],
     shownCues: new Set(),
     words: sameVideo && track ? track.words : {},
+    contexts: sameVideo && track ? track.contexts : {},
   };
   rerender();
 }
@@ -203,7 +264,11 @@ function bindVideoEvents() {
   v.addEventListener("play", schedule);
   v.addEventListener("seeked", rerender);
   v.addEventListener("pause", () => void flushEncounters());
-  v.addEventListener("ended", () => void finishTrack("ended"));
+  v.addEventListener("ended", () => {
+    const t = track;
+    void finishTrack("ended");
+    if (t) startQuiz(t);
+  });
 }
 
 async function main() {
@@ -217,6 +282,7 @@ async function main() {
   // YouTube は画面遷移でページを読み直さない
   document.addEventListener("yt-navigate-start", () => {
     void finishTrack("left");
+    closeQuiz();
     resetTrack();
   });
   document.addEventListener("yt-navigate-finish", bindVideoEvents);
