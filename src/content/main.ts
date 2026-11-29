@@ -8,6 +8,7 @@
  *
  * 字幕を受け取れない・解析できないときは何もしない（YouTube 標準の字幕のまま）。
  */
+import general from "../../data/general.json";
 import vocab from "../../data/vocab.json";
 import {
   findCueIndex,
@@ -16,9 +17,15 @@ import {
   readTrackInfo,
   type Cue,
 } from "../lib/captions";
-import { annotateLine, buildDictionary, type Segment, type VocabEntry } from "../lib/dictionary";
+import {
+  annotateLine,
+  buildDictionary,
+  type GeneralDictionary,
+  type Segment,
+  type VocabEntry,
+} from "../lib/dictionary";
 import { recordEncounter, type Encounters } from "../lib/encounters";
-import { shouldGloss, type WordStats } from "../lib/mastery";
+import { isStudyTarget, shouldGloss, type WordStats } from "../lib/mastery";
 import { log } from "../lib/log";
 import { isCaptionsMessage } from "../lib/messages";
 import { ensureOverlay, removeOverlay, renderLine } from "./overlay";
@@ -33,7 +40,7 @@ import {
 const MIN_WORDS_FOR_SESSION = 5;
 const SAVE_INTERVAL_MS = 10_000;
 
-const dictionary = buildDictionary(vocab as VocabEntry[]);
+const dictionary = buildDictionary(vocab as VocabEntry[], general as unknown as GeneralDictionary);
 
 let stats: WordStats = {};
 let encounters: Encounters = {};
@@ -89,7 +96,7 @@ function noteEncounters(index: number, segs: Segment[]) {
   track.shownCues.add(index);
   const now = Date.now();
   for (const seg of segs) {
-    if (!seg.entry) continue;
+    if (!seg.entry || !isStudyTarget(seg.entry)) continue;
     const id = seg.entry.id;
     track.words[id] = (track.words[id] ?? 0) + 1;
     encounters = recordEncounter(encounters, id, track.videoId, now);
@@ -110,7 +117,7 @@ function tick() {
       renderLine(root, null, () => false);
     } else {
       const segs = segmentsAt(index);
-      renderLine(root, segs, (id) => shouldGloss(stats[id]));
+      renderLine(root, segs, (entry) => isStudyTarget(entry) && shouldGloss(stats[entry.id]));
       noteEncounters(index, segs);
     }
   }

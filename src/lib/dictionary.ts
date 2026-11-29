@@ -1,10 +1,24 @@
 import { lemmaCandidates, tokenize } from "./tokenize";
 
-/** data/vocab.json の1件（vocab-app の語彙データそのもの） */
+/**
+ * 辞書の1件。vocab-app の語彙（data/vocab.json）と、一般語（data/general.json、EJDict）の両方を表す。
+ */
 export interface VocabEntry {
   id: string;
   target: string;
   answers: string[];
+  /** 一般語の辞書から来た語か（vocab-app の語彙には無い） */
+  general?: boolean;
+  /** 字幕での頻度順位（1 が最頻出）。頻度表に無いまれな語は 0。一般語だけが持つ */
+  rank?: number;
+}
+
+/** data/general.json の形：{ 見出し: [訳, 頻度順位] } */
+export type GeneralDictionary = Record<string, [string, number]>;
+
+/** 一般語の ID。vocab-app の ID（`target:品詞`）と衝突しないよう接頭辞を付ける */
+export function generalId(headword: string): string {
+  return `ej:${headword}`;
 }
 
 export interface Dictionary {
@@ -27,15 +41,21 @@ function keyOf(target: string): string {
 /**
  * 見出しが重複する語（digest の名詞と動詞など）は先に出たほうを使う。
  * 品詞を文脈から決めるのは辞書照合ではできないので、ここでは割り切る。
+ *
+ * vocab-app の語彙を一般語より優先する（学習の対象で、訳も文脈に合わせて選ばれているため）。
  */
-export function buildDictionary(entries: VocabEntry[]): Dictionary {
+export function buildDictionary(entries: VocabEntry[], general: GeneralDictionary = {}): Dictionary {
   const byKey = new Map<string, VocabEntry>();
   let maxWords = 1;
-  for (const entry of entries) {
-    const key = keyOf(entry.target);
-    if (!key || byKey.has(key)) continue;
+  const add = (key: string, entry: VocabEntry) => {
+    if (!key || byKey.has(key)) return;
     byKey.set(key, entry);
     maxWords = Math.max(maxWords, key.split(" ").length);
+  };
+  for (const entry of entries) add(keyOf(entry.target), entry);
+  for (const [headword, [gloss, rank]] of Object.entries(general)) {
+    const key = keyOf(headword);
+    add(key, { id: generalId(key), target: headword, answers: [gloss], general: true, rank });
   }
   return { byKey, maxWords: Math.min(maxWords, 4) };
 }
