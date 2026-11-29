@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { cueKey, trackCacheKey, upsertGlossCache } from "../src/lib/glossCache.ts";
 
 test("字幕トラックごとに分けて保存する", () => {
-  assert.equal(trackCacheKey("abc", "en", true), "abc:en:asr:v2");
-  assert.equal(trackCacheKey("abc", "en", false), "abc:en:std:v2");
-  assert.equal(trackCacheKey("abc", null, false), "abc::std:v2");
+  assert.equal(trackCacheKey("abc", "en", true), "abc:en:asr:v3");
+  assert.equal(trackCacheKey("abc", "en", false), "abc:en:std:v3");
+  assert.equal(trackCacheKey("abc", null, false), "abc::std:v3");
   assert.equal(cueKey(1200, 3), "1200:3");
 });
 
