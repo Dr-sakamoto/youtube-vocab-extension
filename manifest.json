@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube Vocab",
-  "version": "0.1.0.5",
+  "version": "0.1.0.7",
   "description": "YouTube の英語字幕に、まだ覚えていない単語だけ日本語訳を添えます。見るほど訳が減っていきます。",
   "permissions": [
     "storage"
