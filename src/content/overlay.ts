@@ -3,7 +3,7 @@
  * 「未定着の語にだけ訳を添えた字幕」を出す。
  *
  * 訳を添える語は、英単語に色付きの四角いマーカーを引き、その真上に訳を
- * 詰めたラベルで中央寄せに置く。ルビ（<ruby>）だと短い訳が長い英単語の幅いっぱいに
+ * 黄色の文字で詰めて中央寄せに置く（訳に背景は付けない）。ルビ（<ruby>）だと短い訳が長い英単語の幅いっぱいに
  * 引き伸ばされ（circumstances の上の「状　　況」）、読みにくかったため。
  *
  * 視聴の流れを切らないことを優先し、クリックや一時停止を求める要素は置かない。
@@ -32,8 +32,7 @@ const CSS = `
 }
 #${ROOT_ID} .yve-ja {
   font-size: 0.5em; line-height: 1.25; font-weight: 700; letter-spacing: 0;
-  white-space: nowrap; color: #1b1b1b; background: #ffd866;
-  padding: 0.05em 0.4em; border-radius: 0.35em; margin-bottom: 0.12em;
+  white-space: nowrap; color: #ffd866; margin-bottom: 0.08em;
 }
 #${ROOT_ID} .yve-en {
   line-height: 1.4; padding: 0 0.12em; border-radius: 0.2em;
