@@ -67,6 +67,8 @@ interface Track {
   aiGlosses: (Map<number, string> | undefined)[];
   /** 語ごとに、最初に届いた文脈訳（視聴後テストの正解に加える） */
   contextGlosses: Record<string, string>;
+  /** 文脈訳を頼み済みの行 */
+  glossRequested: Set<number>;
 }
 
 /** 文脈訳の1リクエストの待ち時間の上限 */
@@ -111,16 +113,22 @@ function wantsGloss(entry: VocabEntry): boolean {
  * 今の再生位置に近い行から順に送る。失敗したら打ち切り、辞書の訳のまま表示を続ける。
  */
 async function requestContextGlosses(t: Track) {
-  const startMs = (video()?.currentTime ?? 0) * 1000;
-  const start = Math.max(0, findCueIndex(t.cues, startMs));
   const lines = t.cues.map((cue, i) => {
     t.segments[i] ??= annotateLine(cue.text, dictionary);
     return { text: cue.text, segments: t.segments[i] as Segment[] };
   });
-  const batches = buildGlossBatches(lines, start, wantsGloss);
   let received = 0;
-  for (const batch of batches) {
+  let requests = 0;
+  for (;;) {
     if (track !== t) return; // 別の動画・別の字幕に切り替わった
+    // 1回送るたびに今の再生位置から選び直す（シークした先を優先する）
+    const startMs = (video()?.currentTime ?? 0) * 1000;
+    const current = findCueIndex(t.cues, startMs);
+    const start = current >= 0 ? current : nearestCueAfter(t.cues, startMs);
+    const [batch] = buildGlossBatches(lines, start, wantsGloss, t.glossRequested);
+    if (!batch) break;
+    for (const line of batch) t.glossRequested.add(line.cueIndex);
+    requests++;
     const res = await postJson<{ glosses: string[][] | null }>(
       "/api/gloss",
       { lines: batch.map((l) => ({ text: l.text, words: l.words })) },
@@ -139,7 +147,13 @@ async function requestContextGlosses(t: Track) {
       });
     });
   }
-  if (batches.length > 0) log("文脈に合わせた訳を受け取りました", { words: received, requests: batches.length });
+  if (requests > 0) log("文脈に合わせた訳を受け取りました", { words: received, requests });
+}
+
+/** timeMs 以降に始まる最初の行（行と行の間の無音にいるときの開始位置） */
+function nearestCueAfter(cues: Cue[], timeMs: number): number {
+  const i = cues.findIndex((cue) => cue.startMs >= timeMs);
+  return i < 0 ? cues.length : i;
 }
 
 /** 端末内の採点で正解にならなかった回答を、vocab-app の AI 採点に回す */
@@ -332,6 +346,7 @@ function onCaptions(url: string, body: string) {
     words: sameVideo && track ? track.words : {},
     contexts: sameVideo && track ? track.contexts : {},
     aiGlosses: [],
+    glossRequested: new Set(),
     contextGlosses: sameVideo && track ? track.contextGlosses : {},
   };
   rerender();

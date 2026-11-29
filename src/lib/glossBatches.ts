@@ -3,6 +3,7 @@
  *
  * 訳を添える語を含む行だけを送る（字幕の全文は送らない）。今の再生位置に近い行から
  * 順に送り、先に表示される行から AI の訳に差し替わるようにする。
+ * 頼み済みの行（skip）は除くので、1回送るたびに作り直せば、シークした先が優先される。
  */
 import type { Segment, VocabEntry } from "./dictionary";
 
@@ -24,6 +25,7 @@ export function buildGlossBatches(
   lines: { text: string; segments: Segment[] }[],
   startIndex: number,
   wants: (entry: VocabEntry) => boolean,
+  skip: ReadonlySet<number> = new Set(),
 ): GlossRequestLine[][] {
   const start = Math.min(Math.max(0, startIndex), lines.length);
   const order = [
@@ -32,6 +34,7 @@ export function buildGlossBatches(
   ];
   const requests: GlossRequestLine[] = [];
   for (const cueIndex of order) {
+    if (skip.has(cueIndex)) continue;
     const { text, segments } = lines[cueIndex];
     if (text.length > MAX_LINE_LENGTH) continue;
     const words: string[] = [];
