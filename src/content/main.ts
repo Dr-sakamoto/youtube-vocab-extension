@@ -161,9 +161,18 @@ async function requestContextGlosses(t: Track) {
 
 function applyGloss(t: Track, cueIndex: number, segIndex: number, gloss: string) {
   (t.aiGlosses[cueIndex] ??= new Map()).set(segIndex, gloss);
-  const entry = t.segments[cueIndex]?.[segIndex]?.entry;
-  if (entry) t.contextGlosses[entry.id] ??= gloss;
+  const seg = t.segments[cueIndex]?.[segIndex];
+  // 文脈訳は字幕に出た形のまま（rebelled → 反抗した）。視聴後テストは見出しの形
+  // （rebel against）で出すので、見出しと同じ形で出会ったときの訳だけを正解に加える
+  if (seg?.entry && isHeadwordForm(seg.text, seg.entry.target)) {
+    t.contextGlosses[seg.entry.id] ??= gloss;
+  }
   if (cueIndex === renderedIndex) rerender();
+}
+
+function isHeadwordForm(surface: string, target: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ").trim();
+  return norm(surface) === norm(target);
 }
 
 /**
