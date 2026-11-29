@@ -3,6 +3,7 @@
  *
  * vocab-app の小テストと同じ流れ：日本語訳を打って Enter で次の問題へ。
  * 正誤は答えたその場で、回答欄の枠色と ◯✕・正解の訳だけで見せる（確認ボタンや演出は挟まない）。
+ * 端末内の採点で正解にならなかった回答は AI 採点（remoteGrade）に回し、結果を待たずに次の問題へ進む。
  * 全問答えたら、間違えた語だけを下にまとめて読み返せるようにする。
  */
 import { gradeAnswer } from "../lib/grade";
@@ -19,6 +20,8 @@ export interface QuizQuestion {
 interface QuizHandlers {
   onAnswer(wordId: string, correct: boolean): void;
   onClose(): void;
+  /** AI 採点。正解なら true、不正解なら false、使えなければ null（端末内の判定のまま） */
+  remoteGrade?(question: QuizQuestion, input: string): Promise<boolean | null>;
 }
 
 const ROOT_ID = "yve-quiz";
@@ -56,6 +59,7 @@ const CSS = `
 #${ROOT_ID} .yve-input:focus { border-color: #8ab4f8; }
 #${ROOT_ID} .is-correct .yve-input { border-color: #3ecf8e; }
 #${ROOT_ID} .is-wrong .yve-input { border-color: #ff6b6b; }
+#${ROOT_ID} .is-pending .yve-input { border-color: #e0b84d; border-style: dashed; }
 #${ROOT_ID} .yve-result { grid-column: 2; font-size: 13px; color: #c8c8c8; }
 #${ROOT_ID} .yve-result:empty { display: none; }
 #${ROOT_ID} .is-correct .yve-mark { color: #3ecf8e; font-weight: 700; }
@@ -128,11 +132,15 @@ export function showQuiz(player: HTMLElement, questions: QuizQuestion[], handler
   head.append(closeButton);
   card.append(head, el("div", "yve-hint", "日本語訳を入力して Enter"));
 
-  const results: (boolean | null)[] = questions.map(() => null);
+  /** null＝未回答、"pending"＝AI 採点待ち */
+  const results: (boolean | null | "pending")[] = questions.map(() => null);
+  let finished = false;
   const inputs: HTMLInputElement[] = [];
   const foot = el("div", "yve-foot");
 
   const finish = () => {
+    if (finished || closed) return;
+    finished = true;
     const score = results.filter(Boolean).length;
     foot.replaceChildren(el("div", "yve-score", `${questions.length}問中 ${score}問 正解`));
     const missed = questions.filter((_, i) => results[i] === false);
@@ -168,19 +176,37 @@ export function showQuiz(player: HTMLElement, questions: QuizQuestion[], handler
       if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       if (results[i] !== null) return;
-      const { correct } = gradeAnswer(input.value, q.answers);
-      results[i] = correct;
+      const answer = input.value;
       input.readOnly = true;
-      row.classList.add(correct ? "is-correct" : "is-wrong");
-      result.replaceChildren(
-        el("span", "yve-mark", correct ? "◯ " : "✕ "),
-        document.createTextNode(q.answers.join("、")),
-      );
-      handlers.onAnswer(q.wordId, correct);
+
+      const settle = (correct: boolean) => {
+        results[i] = correct;
+        row.classList.remove("is-pending");
+        row.classList.add(correct ? "is-correct" : "is-wrong");
+        result.replaceChildren(
+          el("span", "yve-mark", correct ? "◯ " : "✕ "),
+          document.createTextNode(q.answers.join("、")),
+        );
+        handlers.onAnswer(q.wordId, correct);
+        if (results.every((r) => r === true || r === false)) finish();
+      };
+
+      const local = gradeAnswer(answer, q.answers);
+      if (local.correct || local.status === "blank" || !handlers.remoteGrade) {
+        settle(local.correct);
+      } else {
+        results[i] = "pending";
+        row.classList.add("is-pending");
+        result.replaceChildren(el("span", "yve-mark", "… "), document.createTextNode("AI が採点中"));
+        handlers
+          .remoteGrade(q, answer)
+          .then((verdict) => settle(verdict === true))
+          .catch(() => settle(false));
+      }
+
       const next = results.findIndex((r, j) => r === null && j > i);
       const rest = next >= 0 ? next : results.findIndex((r) => r === null);
       if (rest >= 0) inputs[rest].focus();
-      else finish();
     });
   });
 

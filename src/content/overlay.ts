@@ -8,7 +8,7 @@
  *
  * 視聴の流れを切らないことを優先し、クリックや一時停止を求める要素は置かない。
  */
-import { glossOf, type Segment, type VocabEntry } from "../lib/dictionary";
+import type { Segment } from "../lib/dictionary";
 
 const ROOT_ID = "yve-overlay";
 const STYLE_ID = "yve-style";
@@ -63,25 +63,26 @@ export function removeOverlay(player: HTMLElement | null): void {
 }
 
 /**
- * 1行を描画する。訳を出すかは呼び出し側の判断（showGloss）に任せる。
+ * 1行を描画する。訳を出すか・どの訳を出すかは呼び出し側が決める（glossFor が null なら訳なし）。
  * 字幕は外部の文字列なので innerHTML は使わず textContent で組み立てる。
  */
 export function renderLine(
   root: HTMLElement,
   segments: Segment[] | null,
-  showGloss: (entry: VocabEntry) => boolean,
+  glossFor: (segment: Segment, index: number) => string | null,
 ): void {
   root.replaceChildren();
   if (!segments || segments.length === 0) return;
   const line = document.createElement("div");
   line.className = "yve-line";
-  for (const segment of segments) {
-    if (segment.entry && showGloss(segment.entry)) {
+  segments.forEach((segment, i) => {
+    const gloss = segment.entry ? glossFor(segment, i) : null;
+    if (gloss) {
       const word = document.createElement("span");
       word.className = "yve-gloss";
       const ja = document.createElement("span");
       ja.className = "yve-ja";
-      ja.textContent = glossOf(segment.entry);
+      ja.textContent = gloss;
       const en = document.createElement("span");
       en.className = "yve-en";
       en.textContent = segment.text;
@@ -90,6 +91,6 @@ export function renderLine(
     } else {
       line.append(segment.text);
     }
-  }
+  });
   root.appendChild(line);
 }
