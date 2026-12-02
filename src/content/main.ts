@@ -38,6 +38,9 @@ import { log } from "../lib/log";
 import { isCaptionsMessage } from "../lib/messages";
 import { ensureOverlay, removeOverlay, renderLine } from "./overlay";
 import { closeQuiz, isQuizOpen, showQuiz, type QuizQuestion } from "./quiz";
+import { readSyncCodeFromHash, SYNC_HASH_KEY } from "../lib/sync";
+import { initSync, syncNow } from "./syncClient";
+import { closeSyncPanel, showSyncPanel } from "./syncPanel";
 import { ensureQuizButton, flashButton, removeQuizButton } from "./quizButton";
 import {
   loadState,
@@ -354,8 +357,14 @@ function startQuiz(t: Track, minQuestions: number = MIN_QUIZ_QUESTIONS): number 
       void saveWordStats(stats);
     },
     onClose() {
+      closeSyncPanel();
       void removePendingSession(t.videoId);
       rerender();
+      // 答えた分をほかの端末へ（同期コードがあるときだけ）
+      void syncNow();
+    },
+    onSync() {
+      showSyncPanel(p);
     },
   });
   cancelAutoplay();
@@ -412,6 +421,7 @@ function onCaptions(url: string, body: string) {
   if (track && track.videoId !== videoId) {
     void finishTrack("left");
     closeQuiz();
+    closeSyncPanel();
   }
   if (!isEnglishTrack(info)) {
     log("英語以外の字幕なので標準表示のままにします", { lang: info.lang });
@@ -467,7 +477,23 @@ function bindVideoEvents() {
   });
 }
 
+/**
+ * 別の端末から開いたリンク（#yve-sync=コード）の同期コードを読み、URL からは消す
+ * （履歴やブックマークにコードを残さない）。YouTube が URL を書き換える前に読む。
+ */
+function takeSyncCodeFromLink(): string | null {
+  if (!location.hash.includes(SYNC_HASH_KEY)) return null;
+  const code = readSyncCodeFromHash(location.hash);
+  try {
+    history.replaceState(history.state, "", location.pathname + location.search);
+  } catch {
+    // 消せなくても続ける
+  }
+  return code;
+}
+
 async function main() {
+  const codeFromLink = takeSyncCodeFromLink();
   // 字幕の受け取りは保存データの読み込みを待たずに始める（取りこぼさないように）
   window.addEventListener("message", (event) => {
     if (event.source !== window || !isCaptionsMessage(event.data)) return;
@@ -479,6 +505,7 @@ async function main() {
   document.addEventListener("yt-navigate-start", () => {
     void finishTrack("left");
     closeQuiz();
+    closeSyncPanel();
     resetTrack();
   });
   document.addEventListener("yt-navigate-finish", bindVideoEvents);
@@ -503,6 +530,18 @@ async function main() {
     stats = next;
     rerender();
   });
+  // 端末間の同期（コードがあるときだけ）。届いた記録は字幕の訳に反映する
+  void initSync(
+    {
+      getStats: () => stats,
+      setStats(next) {
+        stats = next;
+        void saveWordStats(stats);
+        rerender();
+      },
+    },
+    codeFromLink,
+  );
 
   setInterval(() => void flushEncounters(), SAVE_INTERVAL_MS);
   document.addEventListener("visibilitychange", () => {
