@@ -407,6 +407,12 @@ function onCaptions(url: string, body: string) {
     log("別の動画の字幕なので使いません", { videoId });
     return;
   }
+  // 前の動画のまま次の動画の字幕が届いた（画面遷移の合図 yt-navigate-start が無い
+  // スマホ版 m.youtube.com など）。前の動画を「途中で離れた」として締めくくる
+  if (track && track.videoId !== videoId) {
+    void finishTrack("left");
+    closeQuiz();
+  }
   if (!isEnglishTrack(info)) {
     log("英語以外の字幕なので標準表示のままにします", { lang: info.lang });
     // 日本語字幕などに切り替えたら標準表示に戻す

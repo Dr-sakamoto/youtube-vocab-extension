@@ -56,10 +56,14 @@ const header = [
   `// @version      ${manifest.version}`,
   `// @description  ${manifest.description}`,
   "// @match        https://www.youtube.com/*",
+  // iPhone の Safari（Tampermonkey / Userscripts）はスマホ版のページを開く
+  "// @match        https://m.youtube.com/*",
   "// @run-at       document-start",
   "// @grant        none",
   // ページ本体と同じ場所で動かす（字幕の通信とプレイヤーの関数に触れるため）
   "// @sandbox      raw",
+  // iPhone の Userscripts アプリ向け（同じ意味。Tampermonkey は @sandbox を見る）
+  "// @inject-into  page",
   "// @noframes",
   `// @updateURL    ${distUrl}`,
   `// @downloadURL  ${distUrl}`,
