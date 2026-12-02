@@ -21,6 +21,8 @@ export interface QuizQuestion {
 interface QuizHandlers {
   onAnswer(wordId: string, correct: boolean): void;
   onClose(): void;
+  /** 「同期」を押したとき（端末の同期の画面を開く） */
+  onSync?(): void;
 }
 
 const ROOT_ID = "yve-quiz";
@@ -40,6 +42,12 @@ const CSS = `
 #${ROOT_ID} .yve-head { display: flex; align-items: center; justify-content: space-between; }
 #${ROOT_ID} .yve-title { font-weight: 700; font-size: 16px; }
 #${ROOT_ID} .yve-hint { font-size: 12px; color: #9aa0a6; margin-bottom: 4px; }
+#${ROOT_ID} .yve-tools { display: flex; align-items: center; gap: 4px; }
+#${ROOT_ID} .yve-sync-open {
+  background: none; border: 1px solid #3a3e47; border-radius: 6px; color: #aaa; cursor: pointer;
+  font: inherit; font-size: 12px; padding: 2px 8px;
+}
+#${ROOT_ID} .yve-sync-open:hover { color: #fff; border-color: #8ab4f8; }
 #${ROOT_ID} .yve-close {
   background: none; border: 0; color: #aaa; font-size: 22px; line-height: 1; cursor: pointer; padding: 2px 6px;
 }
@@ -124,7 +132,16 @@ export function showQuiz(player: HTMLElement, questions: QuizQuestion[], handler
   closeButton.type = "button";
   closeButton.title = "閉じる（Esc）";
   closeButton.addEventListener("click", close);
-  head.append(closeButton);
+  const tools = el("div", "yve-tools");
+  if (handlers.onSync) {
+    const syncButton = el("button", "yve-sync-open", "同期");
+    syncButton.type = "button";
+    syncButton.title = "ほかの端末（iPhone など）と覚えた単語の記録を共有する";
+    syncButton.addEventListener("click", () => handlers.onSync?.());
+    tools.append(syncButton);
+  }
+  tools.append(closeButton);
+  head.append(tools);
   card.append(head, el("div", "yve-hint", "1〜4 のキーかクリックで答える"));
 
   const results: (boolean | null)[] = questions.map(() => null);

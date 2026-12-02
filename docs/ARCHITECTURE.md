@@ -34,6 +34,18 @@
 | `pendingSessions` | 視聴後テスト待ちの動画と、そこで出会った語 | chrome.storage.local | 同上 |
 
 `wordStats` は vocab-app の `WordStat` と同じ形・同じキー（`target:品詞`）にしてある。
+
+### 端末間の同期（同期コード）
+
+`wordStats` だけを、vocab-app の `/api/sync`（Supabase `extension_sync`）を置き場にして端末どうしで共有する。
+ログインの代わりに、端末が作る 20 文字の **同期コード**（約100ビットの乱数）を合言葉にする。
+サーバーはコードの SHA-256 だけを持つ。
+
+- 同期は、ページを開いたとき・視聴後テストを閉じたとき・同期の画面で押したときだけ行う（再生中は通信しない）
+- 送った記録と置き場の記録を語ごとに合わせ、結果を端末の今の記録ともう一度合わせる。
+  合わせ方は「最後に解答したのが新しいほうを残す」（`src/lib/sync.ts`。vocab-app の `lib/extensionSync.ts` と揃える）
+- `encounters`・`pendingSessions`・`glossCache` は端末ごとのまま（出会った語は動画を見た端末の出題にだけ使う）
+- iPhone では、PC の同期の画面に出る `https://m.youtube.com/#yve-sync=コード` を開けばコードが入る
 「出会った」ことは「覚えた」ことにしない。訳を消す判断は解答の正誤（`wordStats`）だけで決める。
 
 ## ロードマップ（1PR＝1つずつ）

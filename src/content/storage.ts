@@ -67,3 +67,19 @@ export async function saveGlossCache(key: string, glosses: Record<string, Cached
   const cache = (raw.glossCache as GlossCache | undefined) ?? {};
   await backend.set({ glossCache: upsertGlossCache(cache, key, glosses, Date.now()) });
 }
+
+/** 端末間の同期の設定（src/lib/sync.ts）。コードが無ければ同期しない */
+export interface SyncSettings {
+  code: string | null;
+  /** 最後に同期できた時刻（epoch ミリ秒） */
+  syncedAt: number | null;
+}
+
+export async function loadSyncSettings(): Promise<SyncSettings> {
+  const raw = (await backend.get(["syncSettings"])).syncSettings as Partial<SyncSettings> | undefined;
+  return { code: raw?.code ?? null, syncedAt: raw?.syncedAt ?? null };
+}
+
+export async function saveSyncSettings(settings: SyncSettings): Promise<void> {
+  await backend.set({ syncSettings: settings });
+}
